@@ -46,7 +46,10 @@ echo [OK] Docker laeuft
 :: --- Check images exist ---
 echo.
 set "IMG_COUNT=0"
-for /f %%A in ('docker compose images -q 2^>nul') do set /a IMG_COUNT+=1
+for /f %%A in ('docker image ls --format "{{.Repository}}" 2^>nul') do (
+    echo %%A | findstr /i "etherstud4kids" >nul 2>&1
+    if not errorlevel 1 set /a IMG_COUNT+=1
+)
 if %IMG_COUNT% lss 2 (
     echo [ERR] Docker-Images fehlen ^(%IMG_COUNT% gefunden^). Bitte zuerst install.bat ausfuehren.
     pause & exit /b 1
