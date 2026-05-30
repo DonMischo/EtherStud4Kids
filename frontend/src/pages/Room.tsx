@@ -8,7 +8,7 @@ import ParticipantList from '../components/ParticipantList'
 import ActionLog from '../components/ActionLog'
 import QRGenerator from '../components/QRGenerator'
 
-const s: Record<string, React.CSSProperties> = {
+const s = {
   page: { minHeight: '100vh', background: '#f0f4ff', padding: 20 },
   header: { display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20, background: '#fff', borderRadius: 12, padding: '12px 20px', boxShadow: '0 2px 8px #0001' },
   code: { fontWeight: 800, fontSize: 22, letterSpacing: 3, color: '#1e3a8a', background: '#eff6ff', padding: '4px 12px', borderRadius: 8 },

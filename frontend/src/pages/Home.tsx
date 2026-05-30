@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 
-const s: Record<string, React.CSSProperties> = {
+const s = {
   page: { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f0f4ff' },
   card: { background: '#fff', borderRadius: 16, padding: 40, width: 400, boxShadow: '0 4px 24px #0001' },
   title: { fontSize: 28, fontWeight: 700, marginBottom: 8, color: '#2563eb' },
