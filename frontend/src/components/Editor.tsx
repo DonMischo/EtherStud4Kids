@@ -75,8 +75,8 @@ export default function Editor({ roomCode, participant, initialYdocState, onKick
   }
 
   useEffect(() => {
-    provider.on('connection-close', (event: CloseEvent) => {
-      if (event.code === 4003) {
+    provider.on('connection-close', (event: CloseEvent | null) => {
+      if (event?.code === 4003) {
         localStorage.removeItem(`session_${roomCode}`)
         onKicked?.()
       }
