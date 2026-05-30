@@ -1,5 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
+cd /d "%~dp0"
 title EtherStud4Kids - Install
 
 echo.
@@ -17,11 +18,25 @@ if errorlevel 1 (
 )
 echo [OK] Docker found
 
-:: --- Check Docker running ---
+:: --- Check Docker running (auto-start) ---
 docker info >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] Docker daemon is not running. Please start Docker Desktop.
-    pause & exit /b 1
+    echo [!!] Docker nicht aktiv - starte Docker Desktop...
+    start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+    set /a WAIT=0
+    :wait_docker
+    timeout /t 3 /nobreak >nul
+    docker info >nul 2>&1
+    if not errorlevel 1 goto docker_ready
+    set /a WAIT+=3
+    if !WAIT! geq 90 (
+        echo [ERR] Docker hat nicht gestartet. Bitte Docker Desktop manuell starten.
+        pause & exit /b 1
+    )
+    <nul set /p "=."
+    goto wait_docker
+    :docker_ready
+    echo.
 )
 echo [OK] Docker daemon running
 
