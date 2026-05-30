@@ -88,7 +88,12 @@ export default function Room() {
       </div>
 
       <div style={s.layout}>
-        <Editor roomCode={code!} participant={participant} initialYdocState={initialState} />
+        <Editor
+          roomCode={code!}
+          participant={participant}
+          initialYdocState={initialState}
+          onKicked={() => nav(`/join/${code}?kicked=1`)}
+        />
 
         <div style={s.sidebar}>
           {isTeacher && (

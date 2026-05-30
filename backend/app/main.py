@@ -12,8 +12,7 @@ from .ws import collab
 async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    async with collab.yws_server:
-        yield
+    yield
 
 
 app = FastAPI(title="EtherStud4Kids", lifespan=lifespan)

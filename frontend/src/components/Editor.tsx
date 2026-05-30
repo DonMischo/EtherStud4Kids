@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useCallback } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
@@ -12,6 +12,7 @@ interface Props {
   roomCode: string
   participant: Participant
   initialYdocState?: string | null
+  onKicked?: () => void
 }
 
 const WS_BASE = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`
@@ -22,7 +23,7 @@ interface PendingActivity {
   deletedChars: number
 }
 
-export default function Editor({ roomCode, participant, initialYdocState }: Props) {
+export default function Editor({ roomCode, participant, initialYdocState, onKicked }: Props) {
   const ydoc = useMemo(() => {
     const doc = new Y.Doc()
     if (initialYdocState) {
@@ -74,6 +75,12 @@ export default function Editor({ roomCode, participant, initialYdocState }: Prop
   }
 
   useEffect(() => {
+    provider.on('connection-close', (event: CloseEvent) => {
+      if (event.code === 4003) {
+        localStorage.removeItem(`session_${roomCode}`)
+        onKicked?.()
+      }
+    })
     provider.awareness.setLocalStateField('user', {
       name: participant.name,
       color: participant.color,

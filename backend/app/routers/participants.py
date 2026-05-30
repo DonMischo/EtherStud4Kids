@@ -5,6 +5,7 @@ from sqlalchemy import select
 from ..database import get_db
 from ..models import Room, Participant, ActionLog
 from ..schemas import ParticipantOut, KickRequest, RejoinToggle
+from ..ws.collab import kick_ws
 
 router = APIRouter(prefix="/api/rooms", tags=["participants"])
 
@@ -48,6 +49,7 @@ async def kick_participant(code: str, token: str, body: KickRequest, db: AsyncSe
     p.rejoin_allowed = False
     db.add(ActionLog(room_id=room.id, participant_name=p.name, action="kick"))
     await db.commit()
+    await kick_ws(p.id)  # close active WebSocket immediately
     return {"ok": True}
 
 

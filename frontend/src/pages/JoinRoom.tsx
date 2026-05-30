@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 
 const s: Record<string, React.CSSProperties> = {
@@ -22,6 +22,8 @@ const s: Record<string, React.CSSProperties> = {
 export default function JoinRoom() {
   const { code } = useParams<{ code: string }>()
   const nav = useNavigate()
+  const [searchParams] = useSearchParams()
+  const wasKicked = searchParams.get('kicked') === '1'
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -45,6 +47,7 @@ export default function JoinRoom() {
       <div style={s.card}>
         <div style={s.title}>Join Room</div>
         <div style={s.code}>{code}</div>
+        {wasKicked && <div style={{ ...s.err, background: '#fef2f2', padding: '8px 12px', borderRadius: 8, marginBottom: 12 }}>Du wurdest vom Lehrer gekickt.</div>}
         {error && <div style={s.err}>{error}</div>}
         <label style={s.label}>Your name</label>
         <input
