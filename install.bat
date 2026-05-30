@@ -9,119 +9,123 @@ echo   EtherStud4Kids  ^|  Install
 echo  ==========================================
 echo.
 
-:: --- Check Docker ---
+:: --- Check Docker installed ---
 docker --version >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] Docker not found. Please install Docker Desktop first.
-    echo         https://www.docker.com/products/docker-desktop
+    echo [ERR] Docker nicht gefunden. Bitte Docker Desktop installieren:
+    echo       https://www.docker.com/products/docker-desktop
     pause & exit /b 1
 )
-echo [OK] Docker found
+echo [OK] Docker gefunden
 
-:: --- Check Docker running (auto-start) ---
+:: --- Check / auto-start Docker daemon ---
 docker info >nul 2>&1
-if errorlevel 1 (
-    echo [!!] Docker nicht aktiv - starte Docker Desktop...
-    start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"
-    set /a WAIT=0
-    :wait_docker
-    timeout /t 3 /nobreak >nul
-    docker info >nul 2>&1
-    if not errorlevel 1 goto docker_ready
-    set /a WAIT+=3
-    if !WAIT! geq 90 (
-        echo [ERR] Docker hat nicht gestartet. Bitte Docker Desktop manuell starten.
-        pause & exit /b 1
-    )
-    <nul set /p "=."
-    goto wait_docker
-    :docker_ready
-    echo.
+if not errorlevel 1 goto docker_ready
+
+echo [!!] Docker nicht aktiv - starte Docker Desktop...
+start "" "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+set /a WAIT=0
+:wait_docker
+timeout /t 3 /nobreak >nul
+docker info >nul 2>&1
+if not errorlevel 1 goto docker_ready
+set /a WAIT+=3
+if !WAIT! geq 90 (
+    echo [ERR] Docker hat nicht gestartet. Bitte Docker Desktop manuell starten.
+    pause & exit /b 1
 )
-echo [OK] Docker daemon running
+<nul set /p "=."
+goto wait_docker
+:docker_ready
+echo [OK] Docker-Daemon laeuft
 
 :: --- Check docker compose ---
 docker compose version >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] docker compose not available. Please update Docker Desktop.
+    echo [ERR] docker compose nicht verfuegbar. Bitte Docker Desktop aktualisieren.
     pause & exit /b 1
 )
-echo [OK] Docker Compose found
+echo [OK] Docker Compose gefunden
 
 :: --- .env setup ---
-if not exist .env (
-    if not exist .env.example (
-        echo [ERROR] .env.example missing. Please re-clone the repository.
-        pause & exit /b 1
-    )
-    copy .env.example .env >nul
-    echo [OK] Created .env from .env.example
-
-    echo.
-    echo  !! IMPORTANT: Edit .env before continuing !!
-    echo     Set DB_PASSWORD, SECRET_KEY, and VITE_API_URL / VITE_WS_URL
-    echo     to your local IP or domain name.
-    echo.
-    echo  Opening .env in Notepad...
-    start notepad .env
-    echo.
-    pause
-) else (
-    echo [OK] .env already exists
+if exist .env goto env_ok
+if not exist .env.example (
+    echo [ERR] .env.example fehlt. Bitte Repository neu klonen.
+    pause & exit /b 1
 )
+copy .env.example .env >nul
+echo [OK] .env aus .env.example erstellt
+echo.
+echo  !! WICHTIG: .env anpassen bevor es weitergeht !!
+echo     DB_PASSWORD, SECRET_KEY und VITE_API_URL / VITE_WS_URL
+echo     auf die lokale IP oder Domain setzen.
+echo.
+echo  Oeffne .env in Notepad...
+start notepad .env
+echo.
+pause
+goto env_done
+:env_ok
+echo [OK] .env vorhanden
+:env_done
 
 :: --- Pull base images ---
 echo.
-echo [..] Pulling base images (this may take a few minutes)...
+echo [..] Basis-Images laden...
 docker compose pull --ignore-buildable
-if errorlevel 1 (
-    echo [WARN] Some images could not be pulled (may be build-only). Continuing.
-)
+echo [OK] Pull abgeschlossen
 
-:: --- Build images ---
+:: --- Build ---
 echo.
-echo [..] Building application images...
+echo [..] Anwendungs-Images bauen...
 docker compose build --no-cache
 if errorlevel 1 (
-    echo [ERROR] Build failed. Check output above.
+    echo [ERR] Build fehlgeschlagen. Siehe Ausgabe oben.
     pause & exit /b 1
 )
-echo [OK] Build complete
+echo [OK] Build abgeschlossen
 
-:: --- Start once to initialise DB ---
+:: --- Start DB for schema init ---
 echo.
-echo [..] Starting services to initialise database...
+echo [..] Datenbank starten und Schema initialisieren...
 docker compose up -d db
 timeout /t 5 /nobreak >nul
 
-:wait_db
-docker compose exec db pg_isready -U etherstud >nul 2>&1
+:init_wait_db
+docker compose exec -T db pg_isready -U etherstud >nul 2>&1
 if errorlevel 1 (
-    echo [..] Waiting for database...
+    <nul set /p "=."
     timeout /t 2 /nobreak >nul
-    goto wait_db
+    goto init_wait_db
 )
-echo [OK] Database ready
+echo [OK] Datenbank bereit
 
 docker compose up -d backend
 timeout /t 5 /nobreak >nul
 
-:wait_backend
-curl -sf http://localhost:8000/health >nul 2>&1
-if errorlevel 1 (
-    echo [..] Waiting for backend...
-    timeout /t 2 /nobreak >nul
-    goto wait_backend
+set /a TRIES=0
+:init_wait_backend
+set /a TRIES+=1
+if !TRIES! gtr 30 (
+    echo [ERR] Backend hat nicht gestartet. Logs: docker compose logs backend
+    docker compose down
+    pause & exit /b 1
 )
-echo [OK] Backend healthy
+docker compose logs backend 2>nul | findstr /c:"Application startup complete" >nul
+if not errorlevel 1 goto init_backend_ok
+<nul set /p "=."
+timeout /t 2 /nobreak >nul
+goto init_wait_backend
+:init_backend_ok
+echo [OK] Backend gestartet - Schema initialisiert
 
 docker compose down
-echo [OK] Services stopped after init
+echo [OK] Dienste gestoppt
 
 echo.
 echo  ==========================================
-echo   Installation complete!
-echo   Run start.bat to launch the application.
+echo   Installation abgeschlossen!
+echo   start.bat ausfuehren um die App zu starten.
 echo  ==========================================
 echo.
 pause
