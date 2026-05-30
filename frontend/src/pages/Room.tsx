@@ -15,7 +15,7 @@ const s = {
   name: { fontWeight: 600, fontSize: 15 },
   dot: (color: string): React.CSSProperties => ({ width: 12, height: 12, borderRadius: '50%', background: color, display: 'inline-block' }),
   layout: { display: 'grid', gridTemplateColumns: '1fr 280px', gap: 16, alignItems: 'start' },
-  sidebar: { display: 'flex', flexDirection: 'column', gap: 16 },
+  sidebar: { display: 'flex', flexDirection: 'column' as const, gap: 16 },
   panel: { background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 2px 8px #0001' },
   panelTitle: { fontWeight: 700, fontSize: 13, color: '#6b7280', textTransform: 'uppercase' as const, letterSpacing: 1, marginBottom: 12 },
   saveBtn: { width: '100%', padding: '8px 0', borderRadius: 8, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 14 },
