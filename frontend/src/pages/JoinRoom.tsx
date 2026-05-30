@@ -31,7 +31,7 @@ export default function JoinRoom() {
     setLoading(true); setError('')
     try {
       const participant = await api.joinRoom(code!, name.trim())
-      sessionStorage.setItem(`session_${code}`, JSON.stringify({ participant, room_code: code }))
+      localStorage.setItem(`session_${code}`, JSON.stringify({ participant, room_code: code }))
       nav(`/room/${code}`)
     } catch (e: any) {
       setError(e.message)

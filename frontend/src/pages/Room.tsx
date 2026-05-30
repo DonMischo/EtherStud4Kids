@@ -35,7 +35,7 @@ export default function Room() {
   const [saveMsg, setSaveMsg] = useState('')
 
   useEffect(() => {
-    const raw = sessionStorage.getItem(`session_${code}`)
+    const raw = localStorage.getItem(`session_${code}`)
     if (!raw) { nav(`/join/${code}`); return }
     const s: Session = JSON.parse(raw)
     setSession(s)
@@ -80,7 +80,7 @@ export default function Room() {
         {isTeacher && (
           <button
             style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#f3f4f6', cursor: 'pointer', fontSize: 13 }}
-            onClick={() => { sessionStorage.removeItem(`session_${code}`); nav('/') }}
+            onClick={() => { localStorage.removeItem(`session_${code}`); nav('/') }}
           >
             Leave
           </button>

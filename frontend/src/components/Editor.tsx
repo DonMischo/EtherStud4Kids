@@ -14,7 +14,7 @@ interface Props {
   initialYdocState?: string | null
 }
 
-const WS_BASE = import.meta.env.VITE_WS_URL ?? `ws://${window.location.host}`
+const WS_BASE = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`
 
 // Accumulate pending activity before flushing to the server.
 interface PendingActivity {
