@@ -61,4 +61,10 @@ export const api = {
 
   loadDocument: (code: string, token: string) =>
     req<{ ydoc_state: string | null }>(`/api/rooms/${code}/document?token=${token}`),
+
+  logActivity: (code: string, token: string, action: string, detail: string) =>
+    req(`/api/rooms/${code}/activity?token=${token}`, {
+      method: 'POST',
+      body: JSON.stringify({ action, detail }),
+    }),
 }

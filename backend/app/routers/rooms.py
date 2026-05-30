@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from ..database import get_db
 from ..models import Room, Participant, ActionLog, Document
-from ..schemas import RoomCreate, RoomOut, TeacherLogin, ParticipantJoin, ParticipantOut, ActionLogOut
+from ..schemas import RoomCreate, RoomOut, TeacherLogin, ParticipantJoin, ParticipantOut, ActionLogOut, ActivityEvent
 from ..auth import hash_password, verify_password
 from ..colors import pick_color
 
@@ -123,3 +123,27 @@ async def get_log(code: str, token: str, db: AsyncSession = Depends(get_db)):
         select(ActionLog).where(ActionLog.room_id == room.id).order_by(ActionLog.timestamp.desc()).limit(200)
     )).scalars().all()
     return logs
+
+
+@router.post("/{code}/activity")
+async def log_activity(code: str, token: str, body: ActivityEvent, db: AsyncSession = Depends(get_db)):
+    room = (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none()
+    if not room:
+        raise HTTPException(404)
+    participant = (await db.execute(
+        select(Participant).where(
+            Participant.session_token == token,
+            Participant.room_id == room.id,
+            Participant.is_kicked == False,
+        )
+    )).scalar_one_or_none()
+    if not participant:
+        raise HTTPException(403)
+    db.add(ActionLog(
+        room_id=room.id,
+        participant_name=participant.name,
+        action=body.action,
+        detail=body.detail,
+    ))
+    await db.commit()
+    return {"ok": True}

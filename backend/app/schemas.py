@@ -53,3 +53,8 @@ class ActionLogOut(BaseModel):
 
 class DocumentSave(BaseModel):
     ydoc_state: str  # base64-encoded bytes
+
+
+class ActivityEvent(BaseModel):
+    action: str   # "insert" | "delete" | "replace"
+    detail: str   # short human-readable description
