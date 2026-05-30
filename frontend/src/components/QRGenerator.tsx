@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
+
+interface Props {
+  roomCode: string
+}
+
+const STORAGE_KEY = 'qr_address_list'
+
+function loadAddressList(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
+  } catch {
+    return []
+  }
+}
+
+function saveAddressList(list: string[]) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+}
+
+export default function QRGenerator({ roomCode }: Props) {
+  const detected = `${window.location.protocol}//${window.location.host}`
+  const [base, setBase] = useState(detected)
+  const [custom, setCustom] = useState('')
+  const [addressList, setAddressList] = useState<string[]>(loadAddressList)
+  const [showCustom, setShowCustom] = useState(false)
+
+  const joinUrl = `${base}/join/${roomCode}`
+
+  function addToList() {
+    if (!custom.trim()) return
+    const updated = [...new Set([...addressList, custom.trim()])]
+    setAddressList(updated)
+    saveAddressList(updated)
+    setBase(custom.trim())
+    setCustom('')
+    setShowCustom(false)
+  }
+
+  function removeFromList(addr: string) {
+    const updated = addressList.filter(a => a !== addr)
+    setAddressList(updated)
+    saveAddressList(updated)
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <QRCodeSVG value={joinUrl} size={180} />
+      <div style={{ fontSize: 11, wordBreak: 'break-all', color: '#6b7280', background: '#f3f4f6', padding: '6px 8px', borderRadius: 6 }}>
+        {joinUrl}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <button
+          style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid #d1d5db', background: '#fff', cursor: 'pointer' }}
+          onClick={() => setBase(detected)}
+        >
+          Auto-detect ({detected})
+        </button>
+
+        {addressList.map(addr => (
+          <div key={addr} style={{ display: 'flex', gap: 4 }}>
+            <button
+              style={{ flex: 1, fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid #d1d5db', background: base === addr ? '#dbeafe' : '#fff', cursor: 'pointer', textAlign: 'left' }}
+              onClick={() => setBase(addr)}
+            >
+              {addr}
+            </button>
+            <button
+              style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}
+              onClick={() => removeFromList(addr)}
+            >✕</button>
+          </div>
+        ))}
+
+        {showCustom ? (
+          <div style={{ display: 'flex', gap: 4 }}>
+            <input
+              style={{ flex: 1, fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid #d1d5db' }}
+              value={custom}
+              onChange={e => setCustom(e.target.value)}
+              placeholder="http://192.168.1.x:3000"
+              onKeyDown={e => e.key === 'Enter' && addToList()}
+              autoFocus
+            />
+            <button
+              style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer' }}
+              onClick={addToList}
+            >Add</button>
+          </div>
+        ) : (
+          <button
+            style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px dashed #9ca3af', background: 'transparent', cursor: 'pointer' }}
+            onClick={() => setShowCustom(true)}
+          >+ Custom URL</button>
+        )}
+      </div>
+    </div>
+  )
+}
