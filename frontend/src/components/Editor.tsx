@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension, Mark } from '@tiptap/core'
 import { Plugin } from 'prosemirror-state'
+import { Fragment, Slice } from 'prosemirror-model'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor'
@@ -278,6 +279,38 @@ function makeOwnershipExtension(myColor: string) {
   })
 }
 
+// Stamps every text node and block node in a paste slice with the owner's
+// identity so ownership arrives in the same Yjs update as the content.
+function stampSlice(slice: Slice, ownerValue: string): Slice {
+  function stampFragment(fragment: Fragment): Fragment {
+    const nodes: any[] = []
+    fragment.forEach((node: any) => {
+      if (node.isText) {
+        const ownerMarkType = node.type.schema.marks.owner
+        if (ownerMarkType) {
+          const marks = node.marks.filter((m: any) => m.type.name !== 'owner')
+          nodes.push(node.mark([...marks, ownerMarkType.create({ owner: ownerValue })]))
+        } else {
+          nodes.push(node)
+        }
+      } else {
+        const newContent = stampFragment(node.content)
+        if (node.isBlock && !node.isLeaf) {
+          try {
+            nodes.push(node.type.create({ ...node.attrs, lineOwner: ownerValue }, newContent, node.marks))
+          } catch {
+            nodes.push(node.copy(newContent))
+          }
+        } else {
+          nodes.push(node.copy(newContent))
+        }
+      }
+    })
+    return Fragment.from(nodes)
+  }
+  return new Slice(stampFragment(slice.content), slice.openStart, slice.openEnd)
+}
+
 export interface EditorHandle {
   getHTML(): string
   getYdocState(): string  // base64-encoded Yjs update
@@ -358,6 +391,10 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
     extensions,
     editorProps: {
       attributes: { style: 'min-height: 400px; outline: none; padding: 16px; font-size: 16px; line-height: 1.7; color: var(--text-primary);' },
+      transformPasted(slice) {
+        const ownerValue = participant.is_teacher ? 'teacher' : participant.color
+        return stampSlice(slice, ownerValue)
+      },
       handlePaste(view, event) {
         const items = Array.from(event.clipboardData?.items ?? [])
         const imageItem = items.find(i => i.type.startsWith('image/'))
