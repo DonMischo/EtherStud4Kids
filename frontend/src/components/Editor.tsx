@@ -100,6 +100,7 @@ function makeEnsureTrailingLinesExtension(count = 10) {
         appendTransaction(transactions, _old, newState) {
           if (transactions.some(t => t.getMeta('trailingLines'))) return null
           if (transactions.some(t => t.getMeta('y-sync$'))) return null
+          if (transactions.some(t => t.getMeta('lineClaim'))) return null
           if (!transactions.some(t => t.docChanged)) return null
 
           const doc = newState.doc
@@ -161,7 +162,7 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
         // Uses nodesBetween over the full inserted range so large pastes don't miss blocks.
         new Plugin({
           appendTransaction(transactions, _old, newState) {
-            if (transactions.some(t => t.getMeta('y-sync$') || t.getMeta('lineClaim'))) return null
+            if (transactions.some(t => t.getMeta('y-sync$') || t.getMeta('lineClaim') || t.getMeta('trailingLines'))) return null
 
             const ranges: { from: number; to: number }[] = []
             for (const tr of transactions) {
