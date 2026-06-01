@@ -134,7 +134,7 @@ export default function Room() {
         </button>
       </div>
 
-      <div style={s.layout}>
+      <div style={{ ...s.layout, gridTemplateColumns: isTeacher ? '1fr 280px' : '1fr' }}>
         <Editor
           ref={editorRef}
           roomCode={code!}

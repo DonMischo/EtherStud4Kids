@@ -99,6 +99,7 @@ function makeEnsureTrailingLinesExtension(count = 10) {
       return [new Plugin({
         appendTransaction(transactions, _old, newState) {
           if (transactions.some(t => t.getMeta('trailingLines'))) return null
+          if (transactions.some(t => t.getMeta('y-sync$'))) return null
           if (!transactions.some(t => t.docChanged)) return null
 
           const doc = newState.doc
