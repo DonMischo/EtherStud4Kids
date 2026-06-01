@@ -4,6 +4,7 @@ import * as Y from 'yjs'
 import { api } from '../api'
 import type { Session } from '../types'
 import Editor, { type EditorHandle } from '../components/Editor'
+import { htmlToLatex } from '../latexExport'
 import ParticipantList from '../components/ParticipantList'
 import ActionLog from '../components/ActionLog'
 import QRGenerator from '../components/QRGenerator'
@@ -70,6 +71,18 @@ export default function Room() {
     win.document.close()
     win.focus()
     win.print()
+  }
+
+  function downloadLatex() {
+    const html = editorRef.current?.getHTML() ?? ''
+    const tex = htmlToLatex(html, code!)
+    const blob = new Blob([tex], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `room-${code}.tex`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   async function downloadLog() {
@@ -148,6 +161,7 @@ export default function Room() {
               <button style={s.saveBtn} onClick={handleSave}>💾 Save Document</button>
               {saveMsg && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6, textAlign: 'center' }}>{saveMsg}</div>}
               <button style={{ ...s.pdfBtn, marginTop: 8 }} onClick={downloadPdf}>🖨️ Download as PDF</button>
+              <button style={{ ...s.pdfBtn, marginTop: 8 }} onClick={downloadLatex}>📄 Download as LaTeX</button>
               <button style={{ ...s.pdfBtn, marginTop: 8 }} onClick={downloadLog}>📋 Download Log</button>
             </div>
           )}
