@@ -101,11 +101,15 @@ function makeEnsureTrailingLinesExtension(count = 10) {
 }
 
 // Ownership rule: each block node carries a `lineOwner` attribute.
-// When a student edits a block, they claim it. Teachers claim as 'teacher'.
+// When a user edits a block, they claim it (students → their colour,
+// teacher → 'teacher'). Guard (students only) blocks all modifications
+// to blocks owned by someone else.
 //
-// Guard (students only): any transaction that touches a block owned by
-// someone else is blocked — replace, replaceAround, addMark, removeMark.
-// Teachers bypass the guard entirely and can edit anything.
+// The claim is intentionally DEFERRED by 150 ms via Plugin.view().
+// Doing it synchronously in appendTransaction races with y-prosemirror:
+// the ReplaceAroundStep from setNodeMarkup conflicts with the text-insert
+// step that is still being processed in the Yjs shared type, causing the
+// just-typed text to be wiped.
 function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
   return Extension.create({
     name: 'lineOwnership',
@@ -131,54 +135,52 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
     },
 
     addProseMirrorPlugins() {
+      const ownerValue = isTeacher ? 'teacher' : myColor
+
       return [
-        // Claim: stamp lineOwner on every block touched by a local edit.
+        // Deferred claim: 150 ms after the last local doc change, stamp
+        // lineOwner on every unclaimed block that now has content.
         new Plugin({
-          appendTransaction(transactions, _old, newState) {
-            if (transactions.some(t => t.getMeta('y-sync$') || t.getMeta('lineClaim') || t.getMeta('trailingLines'))) return null
+          view(editorView) {
+            let timer: ReturnType<typeof setTimeout> | null = null
+            return {
+              update(view, prevState) {
+                if (prevState.doc === view.state.doc) return
 
-            const ranges: { from: number; to: number }[] = []
-            for (const tr of transactions) {
-              if (!tr.docChanged || tr.getMeta('y-sync$')) continue
-              tr.mapping.maps.forEach(m =>
-                m.forEach((_oF, _oT, nF, nT) => {
-                  ranges.push({ from: nF, to: Math.max(nF, nT) })
-                })
-              )
-            }
-            if (!ranges.length) return null
+                if (timer) clearTimeout(timer)
+                timer = setTimeout(() => {
+                  timer = null
+                  const state = view.state
+                  const claimTr = state.tr
+                  let changed = false
+                  const done = new Set<number>()
 
-            const ownerValue = isTeacher ? 'teacher' : myColor
-            const claimTr = newState.tr
-            let changed = false
-            const done = new Set<number>()
+                  state.doc.descendants((node: any, pos: number) => {
+                    if (!node.isBlock || node.isLeaf || done.has(pos)) return true
+                    done.add(pos)
+                    // Claim unclaimed blocks that have content
+                    if (!node.attrs?.lineOwner && node.content.size > 0) {
+                      try {
+                        claimTr.setNodeMarkup(pos, undefined, { ...node.attrs, lineOwner: ownerValue })
+                        changed = true
+                      } catch {}
+                    }
+                    return true
+                  })
 
-            for (const { from, to } of ranges) {
-              const safeFrom = Math.max(0, from - 1)
-              const safeTo = Math.min(newState.doc.content.size, to + 1)
-              try {
-                newState.doc.nodesBetween(safeFrom, safeTo, (node: any, pos: number) => {
-                  if (!node.isBlock || node.isLeaf) return true
-                  if (done.has(pos)) return true
-                  done.add(pos)
-                  if (node.attrs?.lineOwner !== ownerValue) {
-                    try {
-                      claimTr.setNodeMarkup(pos, undefined, { ...node.attrs, lineOwner: ownerValue })
-                      changed = true
-                    } catch {}
+                  if (changed) {
+                    claimTr.setMeta('lineClaim', true)
+                    view.dispatch(claimTr)
                   }
-                  return true
-                })
-              } catch {}
+                }, 150)
+              },
+              destroy() { if (timer) clearTimeout(timer) },
             }
-
-            if (!changed) return null
-            claimTr.setMeta('lineClaim', true)
-            return claimTr
           },
         }),
 
         // Guard: students cannot modify blocks owned by someone else.
+        // Teachers bypass this — they can edit anything.
         ...(!isTeacher ? [new Plugin({
           filterTransaction(tr, state) {
             if (tr.getMeta('y-sync$') || tr.getMeta('lineClaim') || tr.getMeta('trailingLines')) return true
