@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import * as Y from 'yjs'
 import { api } from '../api'
 import type { Session } from '../types'
 import Editor, { type EditorHandle } from '../components/Editor'
@@ -50,11 +49,10 @@ export default function Room() {
   }, [code])
 
   async function handleSave() {
-    if (!session) return
+    if (!session || !editorRef.current) return
     setSaveMsg('Saving…')
     try {
-      const ydoc = new Y.Doc()
-      const state = btoa(String.fromCharCode(...Y.encodeStateAsUpdate(ydoc)))
+      const state = editorRef.current.getYdocState()
       await api.saveDocument(code!, session.participant.session_token, state)
       setSaveMsg('Saved!')
     } catch (e: any) {

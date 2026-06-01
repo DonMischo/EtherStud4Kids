@@ -277,7 +277,10 @@ function makeOwnershipExtension(myColor: string) {
   })
 }
 
-export interface EditorHandle { getHTML(): string }
+export interface EditorHandle {
+  getHTML(): string
+  getYdocState(): string  // base64-encoded Yjs update
+}
 
 const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, participant, initialYdocState, onKicked }: Props, ref) {
   const ydoc = useMemo(() => {
@@ -399,7 +402,8 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
 
   useImperativeHandle(ref, () => ({
     getHTML: () => editor?.getHTML() ?? '',
-  }), [editor])
+    getYdocState: () => btoa(String.fromCharCode(...Y.encodeStateAsUpdate(ydoc))),
+  }), [editor, ydoc])
 
   return (
     <div style={{ background: 'var(--bg-card)', borderRadius: 10, border: '1.5px solid var(--border)', overflow: 'clip' }}>

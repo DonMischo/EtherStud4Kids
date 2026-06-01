@@ -5,7 +5,7 @@ from pycrdt import Doc
 from sqlalchemy import select
 
 from ..database import AsyncSessionLocal
-from ..models import Participant, ActionLog
+from ..models import Participant, ActionLog, Room, Document
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -119,7 +119,21 @@ async def collab_ws(ws: WebSocket, room_code: str, token: str = Query(...)):
         return
 
     log.info("WS authenticated: %s (room=%s)", participant.name, room_code)
-    doc = _docs.setdefault(room_code, Doc())
+    if room_code not in _docs:
+        doc = Doc()
+        try:
+            async with AsyncSessionLocal() as db:
+                room = (await db.execute(select(Room).where(Room.code == room_code))).scalar_one_or_none()
+                if room:
+                    saved = (await db.execute(select(Document).where(Document.room_id == room.id))).scalar_one_or_none()
+                    if saved and saved.ydoc_state:
+                        doc.apply_update(bytes(saved.ydoc_state))
+                        log.info("Seeded doc from DB for room=%s", room_code)
+        except Exception as e:
+            log.warning("Could not seed doc from DB for room=%s: %s", room_code, e)
+        _docs[room_code] = doc
+    else:
+        doc = _docs[room_code]
     _clients[room_code].add(ws)
     old_ws = _participant_ws.get(participant.id)
     if old_ws and old_ws is not ws:
