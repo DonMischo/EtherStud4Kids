@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
+import { useTheme } from '../useTheme'
 
 interface Props {
   roomCode: string
@@ -8,13 +9,8 @@ interface Props {
 const STORAGE_KEY = 'qr_address_list'
 
 function loadAddressList(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
-  } catch {
-    return []
-  }
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') } catch { return [] }
 }
-
 function saveAddressList(list: string[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
 }
@@ -25,6 +21,7 @@ export default function QRGenerator({ roomCode }: Props) {
   const [custom, setCustom] = useState('')
   const [addressList, setAddressList] = useState<string[]>(loadAddressList)
   const [showCustom, setShowCustom] = useState(false)
+  const { isDark } = useTheme()
 
   const joinUrl = `${base}/join/${roomCode}`
 
@@ -46,14 +43,14 @@ export default function QRGenerator({ roomCode }: Props) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <QRCodeSVG value={joinUrl} size={180} />
-      <div style={{ fontSize: 11, wordBreak: 'break-all', color: '#6b7280', background: '#f3f4f6', padding: '6px 8px', borderRadius: 6 }}>
+      <QRCodeSVG value={joinUrl} size={180} bgColor={isDark ? '#1e293b' : '#ffffff'} fgColor={isDark ? '#e2e8f0' : '#000000'} />
+      <div style={{ fontSize: 11, wordBreak: 'break-all', color: 'var(--text-muted)', background: 'var(--bg-subtle)', padding: '6px 8px', borderRadius: 6 }}>
         {joinUrl}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <button
-          style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid #d1d5db', background: '#fff', cursor: 'pointer' }}
+          style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border-input)', background: 'var(--bg-input)', color: 'var(--text-secondary)', cursor: 'pointer' }}
           onClick={() => setBase(detected)}
         >
           Auto-detect ({detected})
@@ -62,13 +59,13 @@ export default function QRGenerator({ roomCode }: Props) {
         {addressList.map(addr => (
           <div key={addr} style={{ display: 'flex', gap: 4 }}>
             <button
-              style={{ flex: 1, fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid #d1d5db', background: base === addr ? '#dbeafe' : '#fff', cursor: 'pointer', textAlign: 'left' }}
+              style={{ flex: 1, fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border-input)', background: base === addr ? 'var(--accent-light)' : 'var(--bg-input)', color: base === addr ? 'var(--accent)' : 'var(--text-secondary)', cursor: 'pointer', textAlign: 'left' }}
               onClick={() => setBase(addr)}
             >
               {addr}
             </button>
             <button
-              style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: 'none', background: '#fee2e2', cursor: 'pointer' }}
+              style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: 'none', background: '#fee2e2', color: '#dc2626', cursor: 'pointer' }}
               onClick={() => removeFromList(addr)}
             >✕</button>
           </div>
@@ -77,7 +74,7 @@ export default function QRGenerator({ roomCode }: Props) {
         {showCustom ? (
           <div style={{ display: 'flex', gap: 4 }}>
             <input
-              style={{ flex: 1, fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid #d1d5db' }}
+              style={{ flex: 1, fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border-input)', background: 'var(--bg-input)', color: 'var(--text-primary)', outline: 'none' }}
               value={custom}
               onChange={e => setCustom(e.target.value)}
               placeholder="http://192.168.1.x:3000"
@@ -85,13 +82,13 @@ export default function QRGenerator({ roomCode }: Props) {
               autoFocus
             />
             <button
-              style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: 'none', background: '#2563eb', color: '#fff', cursor: 'pointer' }}
+              style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: 'none', background: 'var(--accent)', color: '#fff', cursor: 'pointer' }}
               onClick={addToList}
             >Add</button>
           </div>
         ) : (
           <button
-            style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px dashed #9ca3af', background: 'transparent', cursor: 'pointer' }}
+            style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px dashed var(--border-input)', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer' }}
             onClick={() => setShowCustom(true)}
           >+ Custom URL</button>
         )}

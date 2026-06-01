@@ -1,3 +1,4 @@
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -46,6 +47,7 @@ async def kick_participant(code: str, token: str, body: KickRequest, db: AsyncSe
     if p.is_teacher:
         raise HTTPException(400, "Cannot kick the teacher")
     p.is_kicked = True
+    p.kicked_at = datetime.utcnow()
     p.rejoin_allowed = False
     db.add(ActionLog(room_id=room.id, participant_name=p.name, action="kick"))
     await db.commit()

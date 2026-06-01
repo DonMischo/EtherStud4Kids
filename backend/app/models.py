@@ -36,6 +36,7 @@ class Participant(Base):
     color: Mapped[str] = mapped_column(String(7))
     session_token: Mapped[str] = mapped_column(String(36), unique=True, default=_uuid)
     is_kicked: Mapped[bool] = mapped_column(Boolean, default=False)
+    kicked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
     rejoin_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
     is_teacher: Mapped[bool] = mapped_column(Boolean, default=False)
     joined_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

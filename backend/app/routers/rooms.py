@@ -1,5 +1,6 @@
 import random
 import string
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -34,7 +35,7 @@ async def create_room(body: RoomCreate, db: AsyncSession = Depends(get_db)):
     teacher = Participant(
         room_id=room.id,
         name=body.teacher_name,
-        color="#FFFFFF",
+        color="#374151",
         is_teacher=True,
     )
     db.add(teacher)
@@ -74,10 +75,15 @@ async def join_room(code: str, body: ParticipantJoin, db: AsyncSession = Depends
     )).scalar_one_or_none()
 
     if existing:
-        if existing.is_kicked and not existing.rejoin_allowed:
-            raise HTTPException(403, "You have been kicked and cannot rejoin")
-        if existing.is_kicked and existing.rejoin_allowed:
+        if existing.is_kicked:
+            now = datetime.utcnow()
+            if existing.kicked_at and now - existing.kicked_at < timedelta(minutes=2):
+                secs = int((timedelta(minutes=2) - (now - existing.kicked_at)).total_seconds())
+                raise HTTPException(403, f"Warte noch {secs} Sekunden bevor du erneut beitrittst")
+            if not existing.rejoin_allowed:
+                raise HTTPException(403, "Du wurdest gekickt und kannst nicht erneut beitreten")
             existing.is_kicked = False
+            existing.kicked_at = None
             existing.rejoin_allowed = False
             await db.commit()
             await db.refresh(existing)

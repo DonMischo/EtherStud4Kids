@@ -97,6 +97,7 @@ async def kick_ws(participant_id: str) -> None:
 
 @router.websocket("/ws/{room_code}")
 async def collab_ws(ws: WebSocket, room_code: str, token: str = Query(...)):
+    log.info("WS connect attempt: room=%s token=%s client=%s", room_code, token[:8], ws.client)
     await ws.accept()
 
     try:
@@ -117,8 +118,16 @@ async def collab_ws(ws: WebSocket, room_code: str, token: str = Query(...)):
         await ws.close(code=4001)
         return
 
+    log.info("WS authenticated: %s (room=%s)", participant.name, room_code)
     doc = _docs.setdefault(room_code, Doc())
     _clients[room_code].add(ws)
+    old_ws = _participant_ws.get(participant.id)
+    if old_ws and old_ws is not ws:
+        _clients[room_code].discard(old_ws)
+        try:
+            await old_ws.close(code=1001)
+        except Exception:
+            pass
     _participant_ws[participant.id] = ws
     await _write_log(participant.room_id, participant.name, "connect")
 

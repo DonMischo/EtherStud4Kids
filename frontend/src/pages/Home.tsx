@@ -1,43 +1,43 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
+import ThemeToggle from '../components/ThemeToggle'
 
 const s = {
-  page: { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f0f4ff' },
-  card: { background: '#fff', borderRadius: 16, padding: 40, width: 420, boxShadow: '0 4px 24px #0001' },
-  title: { fontSize: 30, fontWeight: 800, marginBottom: 4, color: '#2563eb' },
-  sub: { color: '#6b7280', marginBottom: 32, fontSize: 14 },
+  page: { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-page)' },
+  card: { background: 'var(--bg-card)', borderRadius: 16, padding: 40, width: 420, boxShadow: '0 4px 24px var(--shadow)' },
+  title: { fontSize: 30, fontWeight: 800, marginBottom: 4, color: 'var(--accent)' },
+  sub: { color: 'var(--text-muted)', marginBottom: 32, fontSize: 14 },
   tabs: { display: 'flex', gap: 8, marginBottom: 28 },
   tab: (active: boolean): React.CSSProperties => ({
     flex: 1, padding: '9px 0', borderRadius: 8, border: 'none', cursor: 'pointer',
-    background: active ? '#2563eb' : '#e5e7eb',
-    color: active ? '#fff' : '#374151',
+    background: active ? 'var(--accent)' : 'var(--border)',
+    color: active ? '#fff' : 'var(--text-secondary)',
     fontWeight: 600, fontSize: 14,
   }),
-  label: { display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 5 },
+  label: { display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 5 },
   input: {
     width: '100%', padding: '10px 12px', borderRadius: 8,
-    border: '1.5px solid #d1d5db', fontSize: 15, marginBottom: 16,
+    border: '1.5px solid var(--border-input)', fontSize: 15, marginBottom: 16,
     outline: 'none', boxSizing: 'border-box' as const,
+    background: 'var(--bg-input)', color: 'var(--text-primary)',
   },
   btn: {
     width: '100%', padding: '12px 0', borderRadius: 8, border: 'none',
-    background: '#2563eb', color: '#fff', fontWeight: 700, fontSize: 16, cursor: 'pointer',
+    background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 16, cursor: 'pointer',
   },
   err: { color: '#dc2626', fontSize: 13, marginBottom: 14, padding: '8px 12px', background: '#fef2f2', borderRadius: 8 },
-  hint: { fontSize: 12, color: '#9ca3af', marginTop: 16, textAlign: 'center' as const },
+  hint: { fontSize: 12, color: 'var(--text-disabled)', marginTop: 16, textAlign: 'center' as const },
 }
 
 export default function Home() {
   const nav = useNavigate()
   const [tab, setTab] = useState<'create' | 'login'>('create')
 
-  // create
   const [name, setName] = useState('')
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
 
-  // login
   const [code, setCode] = useState('')
   const [loginPw, setLoginPw] = useState('')
 
@@ -79,6 +79,7 @@ export default function Home() {
 
   return (
     <div style={s.page}>
+      <div style={{ position: 'fixed', top: 16, right: 16 }}><ThemeToggle /></div>
       <div style={s.card}>
         <div style={s.title}>EtherStud4Kids</div>
         <div style={s.sub}>Kollaborativer Editor für den Unterricht</div>

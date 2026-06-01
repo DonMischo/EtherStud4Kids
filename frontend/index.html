@@ -3,11 +3,46 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>EtherStud4Kids</title>
     <style>
       *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-      body { font-family: system-ui, sans-serif; background: #f5f5f5; color: #1a1a1a; }
+      body { font-family: system-ui, sans-serif; background: var(--bg-page); color: var(--text-primary); }
+      :root {
+        --bg-page: #f0f4ff; --bg-card: #ffffff; --bg-subtle: #f9fafb; --bg-input: #ffffff;
+        --text-primary: #1a1a1a; --text-secondary: #374151; --text-muted: #6b7280; --text-disabled: #9ca3af;
+        --border: #e5e7eb; --border-input: #d1d5db;
+        --accent: #2563eb; --accent-bg: #eff6ff; --accent-dark: #1e3a8a; --accent-light: #dbeafe;
+        --shadow: rgba(0,0,0,0.06);
+      }
+      .dark {
+        --bg-page: #0f172a; --bg-card: #1e293b; --bg-subtle: #2d3f55; --bg-input: #162032;
+        --text-primary: #e2e8f0; --text-secondary: #cbd5e1; --text-muted: #94a3b8; --text-disabled: #64748b;
+        --border: #334155; --border-input: #475569;
+        --accent: #3b82f6; --accent-bg: #1e3a5f; --accent-dark: #93c5fd; --accent-light: #1e3a5f;
+        --shadow: rgba(0,0,0,0.3);
+      }
+      .tiptap table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+      .tiptap td, .tiptap th { border: 1px solid #d1d5db; padding: 6px 10px; min-width: 60px; vertical-align: top; }
+      .tiptap th { background: #f3f4f6; font-weight: 600; }
+      .tiptap .selectedCell { background: #dbeafe; }
+      .tiptap ul { padding-left: 1.4em; }
+      .tiptap ol { padding-left: 1.4em; }
+      .tiptap h1 { font-size: 1.8em; font-weight: 700; margin: 8px 0 4px; }
+      .tiptap h2 { font-size: 1.4em; font-weight: 700; margin: 8px 0 4px; }
+      .tiptap h3 { font-size: 1.15em; font-weight: 700; margin: 8px 0 4px; }
+      .tiptap blockquote { border-left: 3px solid #d1d5db; padding-left: 12px; color: #6b7280; margin: 4px 0; }
+      .tiptap hr { border: none; border-top: 2px solid #e5e7eb; margin: 12px 0; }
+      .tiptap mark { background: #fef08a; border-radius: 3px; padding: 0 2px; }
+      .tiptap img { max-width: 100%; height: auto; border-radius: 4px; cursor: default; }
+      .tiptap img.ProseMirror-selectednode { outline: 2px solid #2563eb; }
+      .dark .tiptap td, .dark .tiptap th { border-color: #d1d5db; }
+      .dark .tiptap th { background: var(--bg-subtle); }
+      .dark .tiptap blockquote { border-left-color: var(--border); color: var(--text-muted); }
+      .dark .tiptap hr { border-top-color: var(--border); }
+      .dark .tiptap code { background: var(--bg-subtle); color: #f472b6; }
     </style>
+  <script>if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')</script>
   </head>
   <body>
     <div id="root"></div>
