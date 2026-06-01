@@ -252,7 +252,7 @@ function makeOwnershipExtension(myColor: string) {
     addProseMirrorPlugins() {
       return [new Plugin({
         filterTransaction(tr, state) {
-          if (tr.getMeta('y-sync$') || !tr.docChanged) return true
+          if (tr.getMeta('y-sync$') || tr.getMeta('lineClaim') || tr.getMeta('trailingLines') || !tr.docChanged) return true
 
           for (const step of tr.steps) {
             const json = (step as any).toJSON()
@@ -387,7 +387,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
       },
     },
     onUpdate({ transaction }) {
-      if (transaction.getMeta('y-sync$') || !transaction.docChanged) return
+      if (transaction.getMeta('y-sync$') || transaction.getMeta('lineClaim') || transaction.getMeta('trailingLines') || !transaction.docChanged) return
       for (const step of transaction.steps) {
         const json = (step as any).toJSON()
         if (json.stepType !== 'replace') continue

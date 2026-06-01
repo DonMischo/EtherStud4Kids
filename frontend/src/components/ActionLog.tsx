@@ -42,9 +42,10 @@ export default function ActionLog({ roomCode, token }: Props) {
     return () => clearInterval(id)
   }, [roomCode, token])
 
-  const visible = filter === 'all'
+  const visible = (filter === 'all'
     ? logs
     : logs.filter(l => FILTER_GROUPS[filter].includes(l.action))
+  ).slice(0, 50)
 
   const btnStyle = (active: boolean): React.CSSProperties => ({
     flex: 1, padding: '3px 0', fontSize: 11, fontWeight: active ? 700 : 400,
