@@ -93,14 +93,19 @@ if not exist .env.example (
 )
 copy .env.example .env >nul
 echo [OK] .env aus .env.example erstellt
-echo.
-echo  !! WICHTIG: .env anpassen bevor es weitergeht !!
-echo     DB_PASSWORD und SECRET_KEY setzen.
-echo.
-echo  Oeffne .env in Notepad...
-start notepad .env
-echo.
-pause
+
+:: Zufaellige Credentials generieren
+for /f "delims=" %%A in ('powershell -NoProfile -Command "[System.BitConverter]::ToString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).Replace('-','').ToLower()"') do set "DB_PASS=%%A"
+for /f "delims=" %%A in ('powershell -NoProfile -Command "[System.BitConverter]::ToString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).Replace('-','').ToLower()"') do set "SECRET=%%A"
+
+powershell -NoProfile -Command ^
+  "$e = Get-Content '.env';" ^
+  "$e = $e -replace '^DB_PASSWORD=.*',   'DB_PASSWORD=%DB_PASS%';" ^
+  "$e = $e -replace '^DATABASE_URL=.*',  'DATABASE_URL=postgresql+asyncpg://etherstud:%DB_PASS%@db:5432/etherstud';" ^
+  "$e = $e -replace '^SECRET_KEY=.*',    'SECRET_KEY=%SECRET%';" ^
+  "$e | Set-Content '.env'"
+
+echo [OK] Sichere Zugangsdaten automatisch generiert
 goto env_done
 :env_ok
 echo [OK] .env vorhanden

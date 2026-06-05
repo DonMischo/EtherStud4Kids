@@ -121,22 +121,16 @@ ok "Docker Compose: $(docker compose version --short 2>/dev/null || echo 'found'
 if [ ! -f .env ]; then
     [ -f .env.example ] || err ".env.example missing. Please re-clone the repository."
     cp .env.example .env
-    ok "Created .env from .env.example"
-    echo
-    warn "IMPORTANT: Edit .env before continuing!"
-    echo "  Set DB_PASSWORD and SECRET_KEY."
-    echo
-    if command -v nano &>/dev/null; then
-        read -rp "  Open .env in nano now? [Y/n] " ans
-        [[ ! "${ans,,}" =~ ^(n|no)$ ]] && nano .env
-    elif command -v vim &>/dev/null; then
-        read -rp "  Open .env in vim now? [Y/n] " ans
-        [[ ! "${ans,,}" =~ ^(n|no)$ ]] && vim .env
-    else
-        echo "  Edit .env manually, then press Enter to continue."
-        read -rp "  Press Enter when .env is ready..."
-    fi
-    echo
+
+    # Generate secure random credentials
+    DB_PASS=$(openssl rand -hex 24)
+    SECRET=$(openssl rand -hex 32)
+
+    sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=${DB_PASS}|" .env
+    sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgresql+asyncpg://etherstud:${DB_PASS}@db:5432/etherstud|" .env
+    sed -i "s|^SECRET_KEY=.*|SECRET_KEY=${SECRET}|" .env
+
+    ok "Created .env with auto-generated credentials"
 else
     ok ".env already exists"
 fi
