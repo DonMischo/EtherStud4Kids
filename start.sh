@@ -27,6 +27,10 @@ ok "Docker running"
 [ -f .env ] || err ".env not found. Run ./install.sh first."
 ok ".env found"
 
+# Read frontend port from .env (default 1337)
+FRONTEND_PORT=$(grep -m1 '^FRONTEND_PORT=' .env 2>/dev/null | cut -d= -f2)
+FRONTEND_PORT="${FRONTEND_PORT:-1337}"
+
 # --- Start all services ---
 echo
 info "Starting all services..."
@@ -55,7 +59,7 @@ ok "Backend healthy  →  http://localhost:8000"
 # --- Wait for frontend ---
 info "Waiting for frontend..."
 tries=0
-until curl -sf http://localhost:1337 &>/dev/null; do
+until curl -sf "http://localhost:${FRONTEND_PORT}" &>/dev/null; do
     tries=$((tries + 1))
     if [ $tries -gt 30 ]; then
         echo
@@ -63,7 +67,7 @@ until curl -sf http://localhost:1337 &>/dev/null; do
     fi
     sleep 2
 done
-ok "Frontend ready   →  http://localhost:1337"
+ok "Frontend ready   →  http://localhost:${FRONTEND_PORT}"
 
 # --- LAN IP hint ---
 echo
@@ -81,8 +85,8 @@ echo
 hi " =========================================="
 hi "  All services running!"
 hi ""
-hi "  App:      http://localhost:1337"
-[ -n "$LAN_IP" ] && hi "  LAN:      http://${LAN_IP}:1337"
+hi "  App:      http://localhost:${FRONTEND_PORT}"
+[ -n "$LAN_IP" ] && hi "  LAN:      http://${LAN_IP}:${FRONTEND_PORT}"
 hi "  API:      http://localhost:8000"
 hi "  API docs: http://localhost:8000/docs"
 hi " =========================================="
@@ -93,5 +97,5 @@ echo
 
 # Open browser on macOS; skip silently elsewhere
 if command -v open &>/dev/null; then
-    open http://localhost:1337
+    open "http://localhost:${FRONTEND_PORT}"
 fi

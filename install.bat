@@ -111,6 +111,26 @@ goto env_done
 echo [OK] .env vorhanden
 :env_done
 
+:: ── Frontend-Port waehlen ──────────────────────────────────────────────────
+echo.
+set "CURRENT_PORT=1337"
+for /f "tokens=2 delims==" %%A in ('findstr /b "FRONTEND_PORT=" .env 2^>nul') do set "CURRENT_PORT=%%A"
+set /p "PORT_INPUT=  Frontend-Port [%CURRENT_PORT%]: "
+if "%PORT_INPUT%"=="" set "PORT_INPUT=%CURRENT_PORT%"
+set "FRONTEND_PORT=%PORT_INPUT%"
+echo [OK] Frontend-Port: %FRONTEND_PORT%
+
+:: In .env speichern
+powershell -NoProfile -Command ^
+  "$e = Get-Content '.env';" ^
+  "if ($e -match '^FRONTEND_PORT=') { $e = $e -replace '^FRONTEND_PORT=.*', 'FRONTEND_PORT=%FRONTEND_PORT%' } else { $e += 'FRONTEND_PORT=%FRONTEND_PORT%' };" ^
+  "$e | Set-Content '.env'"
+
+:: docker-compose.yml aktualisieren
+powershell -NoProfile -Command ^
+  "(Get-Content 'docker-compose.yml') -replace '\"[0-9]+:80\"', '\"%FRONTEND_PORT%:80\"' | Set-Content 'docker-compose.yml'"
+echo [OK] docker-compose.yml aktualisiert
+
 :: ── Images bauen ─────────────────────────────────────────────────────────
 echo.
 echo [..] Basis-Images laden...
@@ -172,10 +192,19 @@ echo [OK] Backend gestartet - Schema initialisiert
 docker compose down
 echo [OK] Dienste gestoppt
 
+:: ── LAN-IP ermitteln ──────────────────────────────────────────────────────
+set "LAN_IP="
+for /f "delims=" %%A in ('powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.*' } | Select-Object -First 1).IPAddress" 2^>nul') do set "LAN_IP=%%A"
+
 echo.
 echo  ==========================================
 echo   Installation abgeschlossen!
-echo   start.bat ausfuehren um die App zu starten.
+echo.
+echo   App starten mit: start.bat
+echo.
+echo   App erreichbar unter:
+echo     http://localhost:%FRONTEND_PORT%
+if defined LAN_IP echo     http://%LAN_IP%:%FRONTEND_PORT%  ^(LAN^)
 echo  ==========================================
 echo.
 pause

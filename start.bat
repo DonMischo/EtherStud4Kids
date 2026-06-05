@@ -131,11 +131,16 @@ goto wait_frontend
 echo [OK] Frontend erreichbar ^(http://localhost:%FRONTEND_PORT%^)
 :frontend_done
 
+:: ── LAN-IP ermitteln ──────────────────────────────────────────────────────
+set "LAN_IP="
+for /f "delims=" %%A in ('powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.*' } | Select-Object -First 1).IPAddress" 2^>nul') do set "LAN_IP=%%A"
+
 echo.
 echo  ==========================================
 echo   Fertig!
 echo.
 echo   App:      http://localhost:%FRONTEND_PORT%
+if defined LAN_IP echo   LAN:      http://%LAN_IP%:%FRONTEND_PORT%
 echo   API:      http://localhost:%BACKEND_PORT%
 echo   API-Docs: http://localhost:%BACKEND_PORT%/docs
 echo.

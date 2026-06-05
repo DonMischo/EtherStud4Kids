@@ -135,6 +135,27 @@ else
     ok ".env already exists"
 fi
 
+# ── Frontend port ─────────────────────────────────────────────────────────────
+
+echo
+CURRENT_PORT=$(grep -m1 '^FRONTEND_PORT=' .env 2>/dev/null | cut -d= -f2)
+CURRENT_PORT="${CURRENT_PORT:-1337}"
+read -rp "  Frontend port [${CURRENT_PORT}]: " PORT_INPUT
+FRONTEND_PORT="${PORT_INPUT:-${CURRENT_PORT}}"
+[[ "$FRONTEND_PORT" =~ ^[0-9]+$ ]] || err "Invalid port: $FRONTEND_PORT"
+ok "Frontend port: $FRONTEND_PORT"
+
+# Persist to .env
+if grep -q '^FRONTEND_PORT=' .env; then
+    sed -i "s|^FRONTEND_PORT=.*|FRONTEND_PORT=${FRONTEND_PORT}|" .env
+else
+    echo "FRONTEND_PORT=${FRONTEND_PORT}" >> .env
+fi
+
+# Patch docker-compose.yml
+sed -i "s|\"[0-9]\+:80\"|\"${FRONTEND_PORT}:80\"|" docker-compose.yml
+ok "docker-compose.yml updated"
+
 # ── Build ─────────────────────────────────────────────────────────────────────
 
 echo
@@ -172,9 +193,21 @@ ok "Backend healthy — schema initialised"
 docker compose down
 ok "Services stopped after init"
 
+# ── LAN IP ───────────────────────────────────────────────────────────────────
+
+LAN_IP=""
+if command -v ip &>/dev/null; then
+    LAN_IP=$(ip route get 1.1.1.1 2>/dev/null | awk '/src/{print $7; exit}')
+fi
+
 echo
 hi " =========================================="
 hi "  Installation complete!"
+hi ""
 hi "  Run ./start.sh to launch the application."
+hi ""
+hi "  App will be available at:"
+hi "    http://localhost:${FRONTEND_PORT}"
+[ -n "$LAN_IP" ] && hi "    http://${LAN_IP}:${FRONTEND_PORT}  (LAN)"
 hi " =========================================="
 echo
