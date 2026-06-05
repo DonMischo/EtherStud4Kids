@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
-import { Plugin } from 'prosemirror-state'
+import { Plugin, TextSelection } from 'prosemirror-state'
 import { Fragment, Slice } from 'prosemirror-model'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
@@ -179,6 +179,51 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
           },
         }),
 
+        // Click redirect: clicking into a block owned by someone else moves
+        // the cursor to the nearest unowned or self-owned block after it.
+        ...(!isTeacher ? [new Plugin({
+          props: {
+            handleDOMEvents: {
+              mousedown(view, event) {
+                const coords = view.posAtCoords({ left: (event as MouseEvent).clientX, top: (event as MouseEvent).clientY })
+                if (!coords) return false
+                const { doc } = view.state
+                const safePos = Math.max(0, Math.min(coords.pos, doc.content.size - 1))
+                const $pos = doc.resolve(safePos)
+                if ($pos.depth < 1) return false
+                const curIdx = $pos.index(0)
+                const owner = doc.child(curIdx).attrs?.lineOwner
+                if (!owner || owner === myColor) return false
+
+                // Find next unowned or self-owned block
+                let targetIdx = -1
+                for (let i = curIdx + 1; i < doc.childCount; i++) {
+                  const o = doc.child(i).attrs?.lineOwner
+                  if (!o || o === myColor) { targetIdx = i; break }
+                }
+                if (targetIdx === -1) {
+                  // Fallback: last block in doc (trailing empty lines are unowned)
+                  targetIdx = doc.childCount - 1
+                }
+
+                // Compute inside-position of target block
+                let offset = 0
+                for (let i = 0; i < targetIdx; i++) offset += doc.child(i).nodeSize
+                const targetPos = offset + 1
+
+                ;(event as MouseEvent).preventDefault()
+                view.dispatch(
+                  view.state.tr.setSelection(
+                    TextSelection.near(doc.resolve(Math.min(targetPos, doc.content.size)))
+                  )
+                )
+                view.focus()
+                return true
+              },
+            },
+          },
+        })] : []),
+
         // Guard: students cannot modify blocks owned by someone else.
         // Teachers bypass this — they can edit anything.
         ...(!isTeacher ? [new Plugin({
@@ -312,6 +357,50 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
     extensions,
     editorProps: {
       attributes: { style: 'min-height: 400px; outline: none; padding: 16px; font-size: 16px; line-height: 1.7; color: var(--text-primary);' },
+      handleKeyDown(view, event) {
+        if (participant.is_teacher) return false
+        const { state } = view
+        const { $from } = state.selection
+        if ($from.depth < 1) return false
+        const myColor = participant.color
+        const curIdx = $from.index(0)
+
+        // Backspace at very start of top-level block → would merge with previous block
+        if (event.key === 'Backspace' && $from.pos === $from.start(1)) {
+          if (curIdx > 0) {
+            const prevOwner = state.doc.child(curIdx - 1).attrs?.lineOwner
+            if (prevOwner && prevOwner !== myColor) {
+              event.preventDefault()
+              return true
+            }
+          }
+        }
+
+        // Delete at very end of top-level block → would merge next block in
+        if (event.key === 'Delete' && $from.pos === $from.end(1)) {
+          if (curIdx < state.doc.childCount - 1) {
+            const nextOwner = state.doc.child(curIdx + 1).attrs?.lineOwner
+            if (nextOwner && nextOwner !== myColor) {
+              event.preventDefault()
+              return true
+            }
+          }
+        }
+
+        // ArrowLeft at very start of top-level block → would enter previous block
+        if (event.key === 'ArrowLeft' && !event.shiftKey && !event.metaKey && !event.ctrlKey
+            && $from.pos === $from.start(1)) {
+          if (curIdx > 0) {
+            const prevOwner = state.doc.child(curIdx - 1).attrs?.lineOwner
+            if (prevOwner && prevOwner !== myColor) {
+              event.preventDefault()
+              return true
+            }
+          }
+        }
+
+        return false
+      },
       transformPasted(slice) {
         const ownerValue = participant.is_teacher ? 'teacher' : participant.color
         return stampSlice(slice, ownerValue)

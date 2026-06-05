@@ -7,12 +7,13 @@ from ..database import get_db
 from ..models import Room, Participant, ActionLog
 from ..schemas import ParticipantOut, KickRequest, RejoinToggle
 from ..ws.collab import kick_ws
+from .helpers import resolve_room
 
 router = APIRouter(prefix="/api/rooms", tags=["participants"])
 
 
 async def _require_teacher(code: str, token: str, db: AsyncSession) -> tuple[Room, Participant]:
-    room = (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none()
+    room = await resolve_room(code, db)
     if not room:
         raise HTTPException(404, "Room not found")
     teacher = (await db.execute(

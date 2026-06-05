@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .database import engine
 from .models import Base
-from .routers import rooms, participants, documents
+from .routers import rooms, participants, documents, admin
 from .ws import collab
 
 
@@ -29,6 +29,7 @@ app.include_router(rooms.router)
 app.include_router(participants.router)
 app.include_router(documents.router)
 app.include_router(collab.router)
+app.include_router(admin.router)
 
 
 @app.get("/health")

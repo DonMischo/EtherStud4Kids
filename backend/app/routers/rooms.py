@@ -7,9 +7,10 @@ from sqlalchemy import select
 
 from ..database import get_db
 from ..models import Room, Participant, ActionLog, Document
-from ..schemas import RoomCreate, RoomOut, TeacherLogin, ParticipantJoin, ParticipantOut, ActionLogOut, ActivityEvent
+from ..schemas import RoomCreate, RoomOut, RoomPatch, TeacherLogin, ParticipantJoin, ParticipantOut, ActionLogOut, ActivityEvent
 from ..auth import hash_password, verify_password
 from ..colors import pick_color
+from .helpers import resolve_room
 
 router = APIRouter(prefix="/api/rooms", tags=["rooms"])
 
@@ -26,6 +27,7 @@ async def create_room(body: RoomCreate, db: AsyncSession = Depends(get_db)):
 
     room = Room(
         code=code,
+        room_name=body.room_name,
         teacher_name=body.teacher_name,
         password_hash=hash_password(body.password),
     )
@@ -48,9 +50,9 @@ async def create_room(body: RoomCreate, db: AsyncSession = Depends(get_db)):
     return room
 
 
-@router.post("/{code}/teacher-login", response_model=ParticipantOut)
-async def teacher_login(code: str, body: TeacherLogin, db: AsyncSession = Depends(get_db)):
-    room = (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none()
+@router.post("/{slug}/teacher-login", response_model=ParticipantOut)
+async def teacher_login(slug: str, body: TeacherLogin, db: AsyncSession = Depends(get_db)):
+    room = await resolve_room(slug, db)
     if not room:
         raise HTTPException(404, "Room not found")
     if not verify_password(body.password, room.password_hash):
@@ -64,10 +66,10 @@ async def teacher_login(code: str, body: TeacherLogin, db: AsyncSession = Depend
     return teacher
 
 
-@router.post("/{code}/join", response_model=ParticipantOut)
-async def join_room(code: str, body: ParticipantJoin, db: AsyncSession = Depends(get_db)):
-    room = (await db.execute(select(Room).where(Room.code == code, Room.is_active == True))).scalar_one_or_none()
-    if not room:
+@router.post("/{slug}/join", response_model=ParticipantOut)
+async def join_room(slug: str, body: ParticipantJoin, db: AsyncSession = Depends(get_db)):
+    room = await resolve_room(slug, db)
+    if not room or not room.is_active:
         raise HTTPException(404, "Room not found or inactive")
 
     existing = (await db.execute(
@@ -103,17 +105,37 @@ async def join_room(code: str, body: ParticipantJoin, db: AsyncSession = Depends
     return participant
 
 
-@router.get("/{code}", response_model=RoomOut)
-async def get_room(code: str, db: AsyncSession = Depends(get_db)):
-    room = (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none()
+@router.patch("/{slug}", response_model=RoomOut)
+async def patch_room(slug: str, body: RoomPatch, token: str, db: AsyncSession = Depends(get_db)):
+    room = await resolve_room(slug, db)
+    if not room:
+        raise HTTPException(404, "Room not found")
+    teacher = (await db.execute(
+        select(Participant).where(
+            Participant.session_token == token,
+            Participant.room_id == room.id,
+            Participant.is_teacher == True,
+        )
+    )).scalar_one_or_none()
+    if not teacher:
+        raise HTTPException(403, "Not authorized")
+    room.is_permanent = body.is_permanent
+    await db.commit()
+    await db.refresh(room)
+    return room
+
+
+@router.get("/{slug}", response_model=RoomOut)
+async def get_room(slug: str, db: AsyncSession = Depends(get_db)):
+    room = await resolve_room(slug, db)
     if not room:
         raise HTTPException(404, "Room not found")
     return room
 
 
-@router.get("/{code}/log", response_model=list[ActionLogOut])
-async def get_log(code: str, token: str, db: AsyncSession = Depends(get_db)):
-    room = (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none()
+@router.get("/{slug}/log", response_model=list[ActionLogOut])
+async def get_log(slug: str, token: str, db: AsyncSession = Depends(get_db)):
+    room = await resolve_room(slug, db)
     if not room:
         raise HTTPException(404)
     teacher = (await db.execute(
@@ -131,9 +153,9 @@ async def get_log(code: str, token: str, db: AsyncSession = Depends(get_db)):
     return logs
 
 
-@router.post("/{code}/activity")
-async def log_activity(code: str, token: str, body: ActivityEvent, db: AsyncSession = Depends(get_db)):
-    room = (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none()
+@router.post("/{slug}/activity")
+async def log_activity(slug: str, token: str, body: ActivityEvent, db: AsyncSession = Depends(get_db)):
+    room = await resolve_room(slug, db)
     if not room:
         raise HTTPException(404)
     participant = (await db.execute(

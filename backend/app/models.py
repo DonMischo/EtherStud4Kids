@@ -17,10 +17,12 @@ class Room(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     code: Mapped[str] = mapped_column(String(8), unique=True, index=True)
+    room_name: Mapped[str | None] = mapped_column(String(8), nullable=True)
     teacher_name: Mapped[str] = mapped_column(String(64))
     password_hash: Mapped[str] = mapped_column(String(256))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_permanent: Mapped[bool] = mapped_column(Boolean, default=True)
 
     participants: Mapped[list["Participant"]] = relationship(back_populates="room", cascade="all, delete-orphan")
     document: Mapped["Document | None"] = relationship(back_populates="room", uselist=False, cascade="all, delete-orphan")
@@ -53,6 +55,15 @@ class Document(Base):
     saved_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     room: Mapped["Room"] = relationship(back_populates="document")
+
+
+class AdminUser(Base):
+    __tablename__ = "admin_users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    username: Mapped[str] = mapped_column(String(64), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class ActionLog(Base):

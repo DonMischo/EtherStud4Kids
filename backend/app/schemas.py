@@ -5,14 +5,21 @@ from pydantic import BaseModel
 class RoomCreate(BaseModel):
     teacher_name: str
     password: str
+    room_name: str | None = None
 
 
 class RoomOut(BaseModel):
     id: str
     code: str
+    room_name: str | None
     teacher_name: str
     created_at: datetime
     is_active: bool
+    is_permanent: bool
+
+
+class RoomPatch(BaseModel):
+    is_permanent: bool
 
 
 class TeacherLogin(BaseModel):
@@ -58,3 +65,17 @@ class DocumentSave(BaseModel):
 class ActivityEvent(BaseModel):
     action: str   # "insert" | "delete" | "replace"
     detail: str   # short human-readable description
+
+
+class AdminSetup(BaseModel):
+    username: str
+    password: str
+
+
+class AdminLogin(BaseModel):
+    username: str
+    password: str
+
+
+class AdminToken(BaseModel):
+    token: str

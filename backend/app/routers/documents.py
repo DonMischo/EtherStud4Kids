@@ -7,12 +7,13 @@ from sqlalchemy import select
 from ..database import get_db
 from ..models import Room, Participant, Document, ActionLog
 from ..schemas import DocumentSave
+from .helpers import resolve_room
 
 router = APIRouter(prefix="/api/rooms", tags=["documents"])
 
 
 async def _require_teacher(code: str, token: str, db: AsyncSession):
-    room = (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none()
+    room = await resolve_room(code, db)
     if not room:
         raise HTTPException(404)
     teacher = (await db.execute(
@@ -43,7 +44,7 @@ async def save_document(code: str, token: str, body: DocumentSave, db: AsyncSess
 
 @router.get("/{code}/document")
 async def load_document(code: str, token: str, db: AsyncSession = Depends(get_db)):
-    room = (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none()
+    room = await resolve_room(code, db)
     if not room:
         raise HTTPException(404)
     participant = (await db.execute(

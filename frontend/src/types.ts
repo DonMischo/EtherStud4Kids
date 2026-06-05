@@ -1,9 +1,11 @@
 export interface Room {
   id: string
   code: string
+  room_name: string | null
   teacher_name: string
   created_at: string
   is_active: boolean
+  is_permanent: boolean
 }
 
 export interface Participant {

@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from ..database import AsyncSessionLocal
 from ..models import Participant, ActionLog, Room, Document
+from ..routers.helpers import resolve_room
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -95,9 +96,9 @@ async def kick_ws(participant_id: str) -> None:
             pass
 
 
-@router.websocket("/ws/{room_code}")
-async def collab_ws(ws: WebSocket, room_code: str, token: str = Query(...)):
-    log.info("WS connect attempt: room=%s token=%s client=%s", room_code, token[:8], ws.client)
+@router.websocket("/ws/{room_slug}")
+async def collab_ws(ws: WebSocket, room_slug: str, token: str = Query(...)):
+    log.info("WS connect attempt: room=%s token=%s client=%s", room_slug, token[:8], ws.client)
     await ws.accept()
 
     try:
@@ -117,6 +118,17 @@ async def collab_ws(ws: WebSocket, room_code: str, token: str = Query(...)):
         log.warning("WS auth failed for token %s", token[:8])
         await ws.close(code=4001)
         return
+
+    # Resolve canonical room code from participant's room_id so slug vs. name
+    # never causes two separate in-memory docs for the same room.
+    try:
+        async with AsyncSessionLocal() as db:
+            _room = (await db.execute(
+                select(Room).where(Room.id == participant.room_id)
+            )).scalar_one_or_none()
+            room_code = _room.code if _room else room_slug
+    except Exception:
+        room_code = room_slug
 
     log.info("WS authenticated: %s (room=%s)", participant.name, room_code)
     if room_code not in _docs:
@@ -190,3 +202,18 @@ async def collab_ws(ws: WebSocket, room_code: str, token: str = Query(...)):
         _clients[room_code].discard(ws)
         _participant_ws.pop(participant.id, None)
         await _write_log(participant.room_id, participant.name, "disconnect")
+
+        # Delete temporär rooms when the last user leaves
+        if not _clients.get(room_code):
+            try:
+                async with AsyncSessionLocal() as db:
+                    room = (await db.execute(
+                        select(Room).where(Room.code == room_code)
+                    )).scalar_one_or_none()
+                    if room and not room.is_permanent:
+                        await db.delete(room)
+                        await db.commit()
+                        _docs.pop(room_code, None)
+                        log.info("Cleaned up temporär room %s", room_code)
+            except Exception as e:
+                log.warning("Could not clean up room %s: %s", room_code, e)

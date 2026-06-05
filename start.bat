@@ -56,14 +56,18 @@ if %IMG_COUNT% lss 2 (
 )
 echo [OK] Images vorhanden ^(%IMG_COUNT%^)
 
+:: --- Build images ---
+echo.
+echo [..] Images bauen...
+docker compose build
+if errorlevel 1 (
+    echo [ERR] Build fehlgeschlagen. Siehe Ausgabe oben.
+    pause & exit /b 1
+)
+echo [OK] Build abgeschlossen
+
 :: --- Start containers ---
 echo.
-set "RUNNING=0"
-for /f %%A in ('docker compose ps --status running -q 2^>nul') do set /a RUNNING+=1
-if %RUNNING% geq 3 (
-    echo [OK] Alle Container laufen bereits
-    goto check_db
-)
 echo [..] Container starten...
 docker compose up -d
 if errorlevel 1 (

@@ -9,24 +9,80 @@ import ActionLog from '../components/ActionLog'
 import QRGenerator from '../components/QRGenerator'
 import ThemeToggle from '../components/ThemeToggle'
 
+const ROOMS_KEY = 'es4k_rooms'
+
+function updateStoredPermanent(code: string, is_permanent: boolean) {
+  try {
+    const rooms = JSON.parse(localStorage.getItem(ROOMS_KEY) ?? '[]')
+    const updated = rooms.map((r: any) => r.code === code ? { ...r, is_permanent } : r)
+    localStorage.setItem(ROOMS_KEY, JSON.stringify(updated))
+  } catch {}
+}
+
+function getStoredPermanent(code: string): boolean | null {
+  try {
+    const rooms = JSON.parse(localStorage.getItem(ROOMS_KEY) ?? '[]')
+    const found = rooms.find((r: any) => r.code === code)
+    return found ? found.is_permanent : null
+  } catch { return null }
+}
+
 const s = {
   page: { minHeight: '100vh', background: 'var(--bg-page)', padding: 20 },
-  header: { display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20, background: 'var(--bg-card)', borderRadius: 12, padding: '12px 20px', boxShadow: '0 2px 8px var(--shadow)' },
-  code: { fontWeight: 800, fontSize: 22, letterSpacing: 3, color: 'var(--accent-dark)', background: 'var(--accent-bg)', padding: '4px 12px', borderRadius: 8 },
-  name: { fontWeight: 600, fontSize: 15, color: 'var(--text-primary)' },
-  dot: (color: string): React.CSSProperties => ({ width: 12, height: 12, borderRadius: '50%', background: color, display: 'inline-block' }),
-  layout: { display: 'grid', gridTemplateColumns: '1fr 280px', gap: 16, alignItems: 'start' },
-  sidebar: { display: 'flex', flexDirection: 'column' as const, gap: 16 },
-  panel: { background: 'var(--bg-card)', borderRadius: 12, padding: 16, boxShadow: '0 2px 8px var(--shadow)' },
-  panelTitle: { fontWeight: 700, fontSize: 13, color: 'var(--text-muted)', textTransform: 'uppercase' as const, letterSpacing: 1, marginBottom: 12 },
-  saveBtn: { width: '100%', padding: '8px 0', borderRadius: 8, border: 'none', background: 'var(--accent)', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 14 },
-  pdfBtn: { width: '100%', padding: '8px 0', borderRadius: 8, border: '1px solid var(--border-input)', background: 'var(--bg-input)', color: 'var(--text-secondary)', fontWeight: 700, cursor: 'pointer', fontSize: 14 },
-  tag: (isTeacher: boolean): React.CSSProperties => ({
-    fontSize: 11, padding: '2px 8px', borderRadius: 10,
-    background: isTeacher ? '#fef9c3' : 'var(--accent-light)',
-    color: isTeacher ? '#92400e' : 'var(--accent-dark)',
-    fontWeight: 600,
+  header: {
+    display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20,
+    background: 'var(--bg-card)', borderRadius: 12, padding: '10px 16px',
+    boxShadow: '0 2px 8px var(--shadow)',
+  },
+  code: {
+    fontWeight: 800, fontSize: 20, letterSpacing: 3, color: 'var(--accent-dark)',
+    background: 'var(--accent-bg)', padding: '4px 12px', borderRadius: 8,
+  },
+  dot: (color: string): React.CSSProperties => ({
+    width: 11, height: 11, borderRadius: '50%', background: color, display: 'inline-block', flexShrink: 0,
   }),
+  tag: (isTeacher: boolean): React.CSSProperties => ({
+    fontSize: 11, padding: '2px 7px', borderRadius: 10,
+    background: isTeacher ? '#fef9c3' : 'var(--accent-light)',
+    color: isTeacher ? '#92400e' : 'var(--accent-dark)', fontWeight: 600,
+  }),
+  panel: {
+    background: 'var(--bg-card)', borderRadius: 12,
+    boxShadow: '0 2px 8px var(--shadow)', overflow: 'hidden',
+  },
+  panelHeader: {
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+    padding: '10px 14px', cursor: 'pointer', userSelect: 'none' as const,
+    borderBottom: '1px solid var(--border)',
+  },
+  panelTitle: {
+    fontWeight: 700, fontSize: 12, color: 'var(--text-muted)',
+    textTransform: 'uppercase' as const, letterSpacing: 1,
+  },
+  saveBtn: {
+    width: '100%', padding: '8px 0', borderRadius: 8, border: 'none',
+    background: 'var(--accent)', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 14,
+  },
+  outlineBtn: {
+    width: '100%', padding: '7px 0', borderRadius: 8,
+    border: '1px solid var(--border-input)', background: 'var(--bg-input)',
+    color: 'var(--text-secondary)', fontWeight: 600, cursor: 'pointer', fontSize: 13,
+  },
+}
+
+function CollapsePanel({ title, defaultOpen = true, children }: {
+  title: string; defaultOpen?: boolean; children: React.ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <div style={s.panel}>
+      <div style={s.panelHeader} onClick={() => setOpen(o => !o)}>
+        <span style={s.panelTitle}>{title}</span>
+        <span style={{ fontSize: 11, color: 'var(--text-disabled)' }}>{open ? '▲' : '▼'}</span>
+      </div>
+      {open && <div style={{ padding: 14 }}>{children}</div>}
+    </div>
+  )
 }
 
 export default function Room() {
@@ -36,6 +92,9 @@ export default function Room() {
   const [initialState, setInitialState] = useState<string | null | undefined>(undefined)
   const [saveMsg, setSaveMsg] = useState('')
   const [qrOpen, setQrOpen] = useState(false)
+  const [qrAnchor, setQrAnchor] = useState<{ top: number; right: number } | null>(null)
+  const [isPermanent, setIsPermanent] = useState<boolean>(true)
+  const [roomCode, setRoomCode] = useState<string | null>(null) // canonical code for API calls
   const editorRef = useRef<EditorHandle>(null)
 
   useEffect(() => {
@@ -46,6 +105,16 @@ export default function Room() {
     api.loadDocument(code!, s.participant.session_token)
       .then(r => setInitialState(r.ydoc_state))
       .catch(() => setInitialState(null))
+    // Fetch room to get canonical code + is_permanent
+    api.getRoom(code!).then(room => {
+      setRoomCode(room.code)
+      const stored = getStoredPermanent(room.code)
+      setIsPermanent(stored !== null ? stored : room.is_permanent)
+    }).catch(() => {
+      setRoomCode(code!)
+      const stored = getStoredPermanent(code!)
+      setIsPermanent(stored !== null ? stored : true)
+    })
   }, [code])
 
   async function handleSave() {
@@ -55,10 +124,26 @@ export default function Room() {
       const state = editorRef.current.getYdocState()
       await api.saveDocument(code!, session.participant.session_token, state)
       setSaveMsg('Saved!')
-    } catch (e: any) {
-      setSaveMsg(e.message)
-    }
+    } catch (e: any) { setSaveMsg(e.message) }
     setTimeout(() => setSaveMsg(''), 3000)
+  }
+
+  async function togglePermanent() {
+    if (!session || !roomCode) return
+    const next = !isPermanent
+    if (!next && !confirm('Temporär: Raum wird gelöscht sobald er leer ist. Fortfahren?')) return
+    try {
+      await api.patchRoom(code!, session.participant.session_token, next)
+      setIsPermanent(next)
+      updateStoredPermanent(roomCode, next)
+    } catch (e: any) { alert('Fehler: ' + e.message) }
+  }
+
+  function openQR(e: React.MouseEvent<HTMLButtonElement>) {
+    if (qrOpen) { setQrOpen(false); return }
+    const rect = e.currentTarget.getBoundingClientRect()
+    setQrAnchor({ top: rect.bottom + 8, right: window.innerWidth - rect.right })
+    setQrOpen(true)
   }
 
   function downloadPdf() {
@@ -66,44 +151,27 @@ export default function Room() {
     const win = window.open('', '_blank')
     if (!win) return
     win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Room ${code}</title><style>body{font-family:serif;font-size:16px;line-height:1.7;max-width:800px;margin:40px auto;padding:0 20px}img{max-width:100%}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px}h1,h2,h3,h4,h5,h6{break-after:avoid;page-break-after:avoid}@media print{@page{margin:20mm}}</style></head><body>${html}</body></html>`)
-    win.document.close()
-    win.focus()
-    win.print()
+    win.document.close(); win.focus(); win.print()
   }
 
   function downloadLatex() {
     const html = editorRef.current?.getHTML() ?? ''
     const tex = htmlToLatex(html, code!)
     const blob = new Blob([tex], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `room-${code}.tex`
-    a.click()
-    URL.revokeObjectURL(url)
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `room-${code}.tex` })
+    a.click(); URL.revokeObjectURL(a.href)
   }
 
   async function downloadLog() {
     if (!session) return
     try {
       const logs = await api.getLog(code!, session.participant.session_token)
-      const rows = [
-        ['Time', 'Participant', 'Action', 'Detail'],
-        ...logs.map(l => [
-          new Date(l.timestamp).toLocaleString(),
-          l.participant_name,
-          l.action,
-          l.detail ?? '',
-        ]),
-      ]
+      const rows = [['Time', 'Participant', 'Action', 'Detail'],
+        ...logs.map(l => [new Date(l.timestamp).toLocaleString(), l.participant_name, l.action, l.detail ?? ''])]
       const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')
       const blob = new Blob([csv], { type: 'text/csv' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `room-${code}-log.csv`
-      a.click()
-      URL.revokeObjectURL(url)
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `room-${code}-log.csv` })
+      a.click(); URL.revokeObjectURL(a.href)
     } catch {}
   }
 
@@ -116,23 +184,40 @@ export default function Room() {
 
   return (
     <div style={s.page}>
+      {/* Header */}
       <div style={s.header}>
         <div style={s.code}>{code}</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
           <span style={s.dot(participant.color)} />
-          <span style={s.name}>{participant.name}</span>
+          <span style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {participant.name}
+          </span>
           <span style={s.tag(isTeacher)}>{isTeacher ? '👑 Teacher' : 'Student'}</span>
         </div>
+
+        {/* Permanent toggle — teachers only */}
+        {isTeacher && (
+          <button onClick={togglePermanent} title={isPermanent ? 'Permanent — klick für temporär' : 'Temporär — klick für permanent'} style={{
+            fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 99,
+            border: 'none', cursor: 'pointer', flexShrink: 0,
+            background: isPermanent ? '#dcfce7' : '#fef9c3',
+            color: isPermanent ? '#15803d' : '#a16207',
+          }}>
+            {isPermanent ? 'permanent' : 'temporär'}
+          </button>
+        )}
+
         <ThemeToggle />
         <button
-          style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: 'var(--bg-subtle)', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 13 }}
+          style={{ padding: '5px 12px', borderRadius: 8, border: 'none', background: 'var(--bg-subtle)', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 13, flexShrink: 0 }}
           onClick={() => { localStorage.removeItem(`session_${code}`); nav('/') }}
         >
           Leave
         </button>
       </div>
 
-      <div style={{ ...s.layout, gridTemplateColumns: isTeacher ? '1fr 280px' : '1fr' }}>
+      {/* Body */}
+      <div style={{ display: 'grid', gridTemplateColumns: isTeacher ? '1fr 270px' : '1fr', gap: 16, alignItems: 'start' }}>
         <Editor
           ref={editorRef}
           roomCode={code!}
@@ -141,44 +226,60 @@ export default function Room() {
           onKicked={() => nav(`/join/${code}?kicked=1`)}
         />
 
-        <div style={s.sidebar}>
-          {isTeacher && (
-            <div style={s.panel}>
-              <div style={s.panelTitle}>Students</div>
+        {isTeacher && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, position: 'sticky', top: 20, alignSelf: 'start' }}>
+            {/* QR + Save panel */}
+            <div style={{ ...s.panel }}>
+              <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <button ref={undefined} onClick={openQR} style={{
+                  ...s.outlineBtn,
+                  background: qrOpen ? 'var(--accent-light)' : 'var(--bg-input)',
+                  color: qrOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                }}>
+                  {qrOpen ? '✕ QR schließen' : '⬛ QR Code anzeigen'}
+                </button>
+                <button style={s.saveBtn} onClick={handleSave}>💾 Speichern</button>
+                {saveMsg && <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>{saveMsg}</div>}
+                <button style={s.outlineBtn} onClick={downloadPdf}>🖨️ Als PDF</button>
+                <button style={s.outlineBtn} onClick={downloadLatex}>📄 Als LaTeX</button>
+                <button style={s.outlineBtn} onClick={downloadLog}>📋 Log exportieren</button>
+              </div>
+            </div>
+
+            <CollapsePanel title="Schüler" defaultOpen={true}>
               <ParticipantList roomCode={code!} token={participant.session_token} />
-            </div>
-          )}
-          {isTeacher && (
-            <div style={s.panel}>
-              <div style={s.panelTitle}>Activity Log</div>
+            </CollapsePanel>
+
+            <CollapsePanel title="Aktivitätslog" defaultOpen={false}>
               <ActionLog roomCode={code!} token={participant.session_token} />
-            </div>
-          )}
-          {isTeacher && (
-            <div style={s.panel}>
-              <button style={s.saveBtn} onClick={handleSave}>💾 Save Document</button>
-              {saveMsg && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6, textAlign: 'center' }}>{saveMsg}</div>}
-              <button style={{ ...s.pdfBtn, marginTop: 8 }} onClick={downloadPdf}>🖨️ Download as PDF</button>
-              <button style={{ ...s.pdfBtn, marginTop: 8 }} onClick={downloadLatex}>📄 Download as LaTeX</button>
-              <button style={{ ...s.pdfBtn, marginTop: 8 }} onClick={downloadLog}>📋 Download Log</button>
-            </div>
-          )}
-        </div>
+            </CollapsePanel>
+          </div>
+        )}
       </div>
-      {isTeacher && (
-        <div style={{ position: 'fixed', top: 16, right: 16, zIndex: 1000 }}>
-          <button
-            onClick={() => setQrOpen(o => !o)}
-            style={{ display: 'block', marginLeft: 'auto', padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border-input)', background: 'var(--bg-card)', color: 'var(--text-primary)', cursor: 'pointer', fontSize: 13, fontWeight: 600, boxShadow: '0 2px 8px var(--shadow)' }}
-          >
-            {qrOpen ? '✕ Close QR' : '⬛ QR Code'}
-          </button>
-          {qrOpen && (
-            <div style={{ marginTop: 8, background: 'var(--bg-card)', borderRadius: 12, padding: 16, boxShadow: '0 4px 20px var(--shadow)', border: '1px solid var(--border-input)' }}>
-              <QRGenerator roomCode={code!} />
-            </div>
-          )}
-        </div>
+
+      {/* Floating QR panel anchored to button */}
+      {isTeacher && qrOpen && qrAnchor && (
+        <>
+          {/* Backdrop to close on outside click */}
+          <div
+            style={{ position: 'fixed', inset: 0, zIndex: 999 }}
+            onClick={() => setQrOpen(false)}
+          />
+          <div style={{
+            position: 'fixed',
+            top: qrAnchor.top,
+            right: qrAnchor.right,
+            zIndex: 1000,
+            background: 'var(--bg-card)',
+            borderRadius: 14,
+            padding: 16,
+            boxShadow: '0 8px 32px var(--shadow)',
+            border: '1px solid var(--border-input)',
+            minWidth: 240,
+          }}>
+            <QRGenerator roomCode={code!} />
+          </div>
+        </>
       )}
     </div>
   )

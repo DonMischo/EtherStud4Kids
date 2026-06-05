@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    host: true,
     proxy: {
       '/api': { target: 'http://backend:8000', changeOrigin: true },
       '/ws': { target: 'ws://backend:8000', ws: true },

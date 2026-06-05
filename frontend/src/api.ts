@@ -15,10 +15,16 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  createRoom: (teacher_name: string, password: string) =>
+  createRoom: (teacher_name: string, password: string, room_name?: string) =>
     req<Room>('/api/rooms', {
       method: 'POST',
-      body: JSON.stringify({ teacher_name, password }),
+      body: JSON.stringify({ teacher_name, password, room_name: room_name || null }),
+    }),
+
+  patchRoom: (code: string, token: string, is_permanent: boolean) =>
+    req<Room>(`/api/rooms/${code}?token=${token}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_permanent }),
     }),
 
   teacherLogin: (code: string, password: string) =>
@@ -67,4 +73,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ action, detail }),
     }),
+
+  admin: {
+    status: () => req<{ exists: boolean }>('/api/admin/status'),
+    setup: (username: string, password: string) =>
+      req<{ token: string }>('/api/admin/setup', {
+        method: 'POST',
+        body: JSON.stringify({ username, password }),
+      }),
+    login: (username: string, password: string) =>
+      req<{ token: string }>('/api/admin/login', {
+        method: 'POST',
+        body: JSON.stringify({ username, password }),
+      }),
+    rooms: (token: string) => req<Room[]>(`/api/admin/rooms?token=${token}`),
+    deleteRoom: (code: string, token: string) =>
+      req(`/api/admin/rooms/${code}?token=${token}`, { method: 'DELETE' }),
+  },
 }
