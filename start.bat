@@ -17,7 +17,7 @@ if not exist ".env" (
 echo [OK] .env gefunden
 
 :: --- Read ports from .env (defaults) ---
-set "FRONTEND_PORT=3000"
+set "FRONTEND_PORT=1337"
 set "BACKEND_PORT=8000"
 for /f "tokens=2 delims==" %%A in ('findstr /b "FRONTEND_PORT=" .env 2^>nul') do set "FRONTEND_PORT=%%A"
 for /f "tokens=2 delims==" %%A in ('findstr /b "BACKEND_PORT=" .env 2^>nul') do set "BACKEND_PORT=%%A"

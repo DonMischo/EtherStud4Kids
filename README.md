@@ -47,7 +47,7 @@ A real-time collaborative document editor for classroom use. Teachers create a r
    docker compose up --build
    ```
 
-   - Frontend: http://localhost:3000
+   - Frontend: http://localhost:1337
    - Backend API: http://localhost:8000
 
 ### Without Docker (development)

@@ -55,7 +55,7 @@ ok "Backend healthy  →  http://localhost:8000"
 # --- Wait for frontend ---
 info "Waiting for frontend..."
 tries=0
-until curl -sf http://localhost:3000 &>/dev/null; do
+until curl -sf http://localhost:1337 &>/dev/null; do
     tries=$((tries + 1))
     if [ $tries -gt 30 ]; then
         echo
@@ -63,7 +63,7 @@ until curl -sf http://localhost:3000 &>/dev/null; do
     fi
     sleep 2
 done
-ok "Frontend ready   →  http://localhost:3000"
+ok "Frontend ready   →  http://localhost:1337"
 
 # --- LAN IP hint ---
 echo
@@ -81,8 +81,8 @@ echo
 hi " =========================================="
 hi "  All services running!"
 hi ""
-hi "  App:      http://localhost:3000"
-[ -n "$LAN_IP" ] && hi "  LAN:      http://${LAN_IP}:3000"
+hi "  App:      http://localhost:1337"
+[ -n "$LAN_IP" ] && hi "  LAN:      http://${LAN_IP}:1337"
 hi "  API:      http://localhost:8000"
 hi "  API docs: http://localhost:8000/docs"
 hi " =========================================="
@@ -93,5 +93,5 @@ echo
 
 # Open browser on macOS; skip silently elsewhere
 if command -v open &>/dev/null; then
-    open http://localhost:3000
+    open http://localhost:1337
 fi
