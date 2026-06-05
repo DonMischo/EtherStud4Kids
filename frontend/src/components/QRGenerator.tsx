@@ -20,7 +20,8 @@ export default function QRGenerator({ roomCode }: Props) {
   const [base, setBase] = useState(detected)
   const [custom, setCustom] = useState('')
   const [addressList, setAddressList] = useState<string[]>(loadAddressList)
-  const [showCustom, setShowCustom] = useState(false)
+  const isLocalhost = /^(localhost|127\.|0\.0\.0\.0)/.test(window.location.hostname)
+  const [showCustom, setShowCustom] = useState(isLocalhost)
   const { isDark } = useTheme()
 
   const joinUrl = `${base}/join/${roomCode}`
@@ -47,6 +48,12 @@ export default function QRGenerator({ roomCode }: Props) {
       <div style={{ fontSize: 11, wordBreak: 'break-all', color: 'var(--text-muted)', background: 'var(--bg-subtle)', padding: '6px 8px', borderRadius: 6 }}>
         {joinUrl}
       </div>
+
+      {isLocalhost && base === detected && (
+        <div style={{ fontSize: 11, background: '#fef9c3', color: '#92400e', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 8px', lineHeight: 1.5 }}>
+          ⚠️ <strong>localhost</strong> only works on this machine. For students on other devices, add your LAN IP below (e.g. <code>http://192.168.x.x:3000</code>).
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <button
