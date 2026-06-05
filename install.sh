@@ -19,81 +19,104 @@ hi "  EtherStud4Kids  |  Install"
 hi " =========================================="
 echo
 
-# ── Docker ──────────────────────────────────────────────────────────────────
+OS="$(uname -s)"
 
-install_docker_linux() {
-    info "Installing Docker via official script..."
-    curl -fsSL https://get.docker.com | sh
-    sudo usermod -aG docker "$USER" 2>/dev/null || true
-    warn "You may need to log out and back in for docker group membership to take effect."
-    ok "Docker installed"
+# ── Install Docker (Debian) ───────────────────────────────────────────────────
+
+install_docker_debian() {
+    info "Installing Docker CE via official apt repository..."
+    sudo apt-get update -qq
+    sudo apt-get install -y -qq ca-certificates curl gnupg lsb-release
+
+    sudo install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/debian/gpg \
+        | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+    sudo chmod a+r /etc/apt/keyrings/docker.gpg
+
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+https://download.docker.com/linux/debian \
+$(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+        | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+
+    sudo apt-get update -qq
+    sudo apt-get install -y -qq \
+        docker-ce docker-ce-cli containerd.io \
+        docker-buildx-plugin docker-compose-plugin
+
+    sudo systemctl enable docker
+    sudo systemctl start docker
+    sudo usermod -aG docker "$USER"
+    ok "Docker CE + Compose plugin installed"
+    warn "You may need to log out and back in (or run 'newgrp docker') for group membership."
+}
+
+install_docker_macos() {
+    if command -v brew &>/dev/null; then
+        info "Installing Docker Desktop via Homebrew..."
+        brew install --cask docker
+        ok "Docker Desktop installed — open it from Applications, then re-run this script."
+    else
+        err "Docker not found. Install Homebrew first (https://brew.sh) or Docker Desktop manually (https://www.docker.com/products/docker-desktop)."
+    fi
+    exit 0
 }
 
 if ! command -v docker &>/dev/null; then
     warn "Docker not found."
-    OS="$(uname -s)"
     if [ "$OS" = "Linux" ]; then
-        read -rp "  Install Docker now? [Y/n] " ans
-        [[ "${ans,,}" =~ ^(n|no)$ ]] && err "Docker required. Install from https://docs.docker.com/get-docker/"
-        install_docker_linux
-    elif [ "$OS" = "Darwin" ]; then
-        if command -v brew &>/dev/null; then
-            info "Installing Docker Desktop via Homebrew..."
-            brew install --cask docker
-            ok "Docker Desktop installed — please start it from Applications, then re-run this script."
-            exit 0
+        if command -v apt-get &>/dev/null; then
+            read -rp "  Install Docker CE now via apt? [Y/n] " ans
+            [[ "${ans,,}" =~ ^(n|no)$ ]] && err "Docker required. Aborting."
+            install_docker_debian
         else
-            err "Docker not found. Install from https://www.docker.com/products/docker-desktop or install Homebrew first."
+            info "Non-Debian Linux detected — trying get.docker.com script..."
+            curl -fsSL https://get.docker.com | sh
+            sudo usermod -aG docker "$USER" 2>/dev/null || true
+            ok "Docker installed"
         fi
+    elif [ "$OS" = "Darwin" ]; then
+        install_docker_macos
     else
         err "Docker not found. Install from https://docs.docker.com/get-docker/"
     fi
 fi
 ok "Docker found: $(docker --version)"
 
-# ── Docker daemon ────────────────────────────────────────────────────────────
+# ── Start Docker daemon if needed ─────────────────────────────────────────────
 
 if ! docker info &>/dev/null; then
-    OS="$(uname -s)"
-    if [ "$OS" = "Darwin" ]; then
-        info "Starting Docker Desktop..."
+    info "Docker daemon not running — starting..."
+    if [ "$OS" = "Linux" ]; then
+        sudo systemctl start docker 2>/dev/null \
+            || sudo service docker start 2>/dev/null \
+            || err "Could not start Docker. Try: sudo systemctl start docker"
+    elif [ "$OS" = "Darwin" ]; then
         open -a Docker 2>/dev/null || true
-    else
-        info "Starting Docker daemon..."
-        sudo systemctl start docker 2>/dev/null || sudo service docker start 2>/dev/null || true
     fi
-    info "Waiting for Docker daemon..."
+    info "Waiting for Docker daemon (up to 60 s)..."
     for i in $(seq 1 30); do
         docker info &>/dev/null && break
         sleep 2
     done
-    docker info &>/dev/null || err "Docker daemon did not start. Please start it manually."
+    docker info &>/dev/null || err "Docker daemon did not start. Run: sudo systemctl status docker"
 fi
 ok "Docker daemon running"
 
-# ── Docker Compose ───────────────────────────────────────────────────────────
+# ── Docker Compose ────────────────────────────────────────────────────────────
 
 if ! docker compose version &>/dev/null; then
     warn "docker compose plugin not found."
-    OS="$(uname -s)"
-    if [ "$OS" = "Linux" ]; then
-        info "Installing Docker Compose plugin..."
-        sudo apt-get install -y docker-compose-plugin 2>/dev/null || \
-        sudo yum install -y docker-compose-plugin 2>/dev/null || \
-        (
-            COMPOSE_VERSION=$(curl -s https://api.github.com/repos/docker/compose/releases/latest | grep '"tag_name"' | cut -d'"' -f4)
-            sudo curl -L "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-$(uname -s)-$(uname -m)" \
-                -o /usr/local/lib/docker/cli-plugins/docker-compose
-            sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
-        )
+    if [ "$OS" = "Linux" ] && command -v apt-get &>/dev/null; then
+        info "Installing docker-compose-plugin via apt..."
+        sudo apt-get install -y -qq docker-compose-plugin
     else
-        err "docker compose not available. Update Docker Desktop."
+        err "docker compose not available. On Debian: sudo apt-get install docker-compose-plugin"
     fi
 fi
-docker compose version &>/dev/null || err "docker compose still not available after install attempt."
-ok "Docker Compose found"
+docker compose version &>/dev/null || err "docker compose still not available."
+ok "Docker Compose: $(docker compose version --short 2>/dev/null || echo 'found')"
 
-# ── .env setup ───────────────────────────────────────────────────────────────
+# ── .env setup ────────────────────────────────────────────────────────────────
 
 if [ ! -f .env ]; then
     [ -f .env.example ] || err ".env.example missing. Please re-clone the repository."
@@ -103,22 +126,27 @@ if [ ! -f .env ]; then
     warn "IMPORTANT: Edit .env before continuing!"
     echo "  Set DB_PASSWORD and SECRET_KEY."
     echo
-    if command -v xdg-open &>/dev/null; then
-        xdg-open .env 2>/dev/null || true
-    elif command -v open &>/dev/null; then
-        open -t .env 2>/dev/null || true
+    if command -v nano &>/dev/null; then
+        read -rp "  Open .env in nano now? [Y/n] " ans
+        [[ ! "${ans,,}" =~ ^(n|no)$ ]] && nano .env
+    elif command -v vim &>/dev/null; then
+        read -rp "  Open .env in vim now? [Y/n] " ans
+        [[ ! "${ans,,}" =~ ^(n|no)$ ]] && vim .env
+    else
+        echo "  Edit .env manually, then press Enter to continue."
+        read -rp "  Press Enter when .env is ready..."
     fi
-    read -rp "  Press Enter when .env is ready..."
     echo
 else
     ok ".env already exists"
 fi
 
-# ── Build ────────────────────────────────────────────────────────────────────
+# ── Build ─────────────────────────────────────────────────────────────────────
 
 echo
 info "Pulling base images..."
-docker compose pull --ignore-buildable 2>/dev/null || warn "Some images could not be pulled (build-only). Continuing."
+docker compose pull --ignore-buildable 2>/dev/null \
+    || warn "Some images could not be pulled (build-only). Continuing."
 
 echo
 info "Building application images..."
@@ -138,11 +166,11 @@ ok "Database ready"
 info "Starting backend to initialise schema..."
 docker compose up -d backend
 
-info "Waiting for backend..."
+info "Waiting for backend (up to 60 s)..."
 tries=0
 until curl -sf http://localhost:8000/health &>/dev/null; do
     tries=$((tries + 1))
-    [ $tries -gt 30 ] && err "Backend did not start. Run: docker compose logs backend"
+    [ $tries -gt 30 ] && err "Backend did not start. Check: docker compose logs backend"
     sleep 2
 done
 ok "Backend healthy — schema initialised"
