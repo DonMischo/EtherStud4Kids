@@ -110,7 +110,7 @@ function makeEnsureTrailingLinesExtension(count = 10) {
 // the ReplaceAroundStep from setNodeMarkup conflicts with the text-insert
 // step that is still being processed in the Yjs shared type, causing the
 // just-typed text to be wiped.
-function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
+function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider: WebsocketProvider) {
   return Extension.create({
     name: 'lineOwnership',
 
@@ -137,19 +137,40 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
     addProseMirrorPlugins() {
       const ownerValue = isTeacher ? 'teacher' : myColor
 
+      // Shared flag: only true when a LOCAL (non-Yjs, non-internal) edit happened.
+      // Prevents the deferred claim from firing on incoming remote Yjs updates,
+      // which would cause the teacher to overwrite students' unclaimed blocks.
+      let hadLocalChange = false
+
       return [
-        // Deferred claim: 150 ms after the last local doc change, stamp
-        // lineOwner on every unclaimed block that now has content.
+        // Detect local edits and set the flag.
+        new Plugin({
+          filterTransaction(tr) {
+            if (tr.docChanged &&
+                !tr.getMeta('y-sync$') &&
+                !tr.getMeta('lineClaim') &&
+                !tr.getMeta('trailingLines')) {
+              hadLocalChange = true
+            }
+            return true
+          },
+        }),
+
+        // Deferred claim: 150 ms after a LOCAL doc change, stamp lineOwner on
+        // every unclaimed block that now has content.
+        // Skipped entirely for remote Yjs updates — each client claims their own.
         new Plugin({
           view(editorView) {
             let timer: ReturnType<typeof setTimeout> | null = null
             return {
               update(view, prevState) {
                 if (prevState.doc === view.state.doc) return
+                if (!hadLocalChange) return  // remote Yjs update — don't claim
 
                 if (timer) clearTimeout(timer)
                 timer = setTimeout(() => {
                   timer = null
+                  hadLocalChange = false  // reset after claim
                   const state = view.state
                   const claimTr = state.tr
                   let changed = false
@@ -158,7 +179,6 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
                   state.doc.descendants((node: any, pos: number) => {
                     if (!node.isBlock || node.isLeaf || done.has(pos)) return true
                     done.add(pos)
-                    // Claim unclaimed blocks that have content
                     if (!node.attrs?.lineOwner && node.content.size > 0) {
                       try {
                         claimTr.setNodeMarkup(pos, undefined, { ...node.attrs, lineOwner: ownerValue })
@@ -224,12 +244,49 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
           },
         })] : []),
 
-        // Guard: students cannot modify blocks owned by someone else.
-        // Teachers bypass this — they can edit anything.
+        // Teacher presence broadcast: when the teacher's cursor is inside a
+        // student-owned block, publish the block's start position via awareness
+        // so students can block edits on it. Awareness is ephemeral — it
+        // auto-clears when the teacher disconnects, so no cleanup is needed.
+        ...(isTeacher ? [new Plugin({
+          view() {
+            return {
+              update(view, prevState) {
+                if (view.state.selection.eq(prevState.selection)) return
+                const { $from } = view.state.selection
+                if ($from.depth < 1) {
+                  provider.awareness.setLocalStateField('teacherBlock', null)
+                  return
+                }
+                const block = $from.node(1)
+                const owner = block?.attrs?.lineOwner
+                // Only lock student-owned blocks — teacher's own blocks don't need it
+                if (owner && owner !== 'teacher') {
+                  provider.awareness.setLocalStateField('teacherBlock', $from.before(1))
+                } else {
+                  provider.awareness.setLocalStateField('teacherBlock', null)
+                }
+              },
+              destroy() {
+                provider.awareness.setLocalStateField('teacherBlock', null)
+              },
+            }
+          },
+        })] : []),
+
+        // Guard: students cannot modify blocks owned by someone else,
+        // OR blocks where a teacher is currently present (checked via awareness).
+        // Teachers bypass this entirely — they can edit anything.
         ...(!isTeacher ? [new Plugin({
           filterTransaction(tr, state) {
             if (tr.getMeta('y-sync$') || tr.getMeta('lineClaim') || tr.getMeta('trailingLines')) return true
             if (!tr.docChanged) return true
+
+            // Collect block positions currently occupied by a teacher
+            const teacherBlocks = new Set<number>()
+            provider.awareness.getStates().forEach((s: any) => {
+              if (s.teacherBlock != null) teacherBlocks.add(s.teacherBlock)
+            })
 
             for (const step of tr.steps) {
               const json = (step as any).toJSON()
@@ -241,10 +298,12 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false) {
               state.doc.nodesBetween(
                 Math.max(0, from - 1),
                 Math.min(state.doc.content.size, to + 1),
-                (node: any) => {
+                (node: any, nodePos: number) => {
                   if (!node.isBlock || node.isLeaf) return true
                   const owner = node.attrs?.lineOwner
                   if (owner && owner !== myColor) { blocked = true; return false }
+                  // Block if a teacher is actively in this block right now
+                  if (teacherBlocks.has(nodePos)) { blocked = true; return false }
                 }
               )
               if (blocked) return false
@@ -348,7 +407,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
     Collaboration.configure({ document: ydoc }),
     CollaborationCursor.configure({ provider, user: { name: participant.name, color: participant.color } }),
     makeAutoColorExtension(participant.color, participant.is_teacher),
-    makeLineOwnershipExtension(participant.color, participant.is_teacher),
+    makeLineOwnershipExtension(participant.color, participant.is_teacher, provider),
     makeEnsureTrailingLinesExtension(10),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [])
