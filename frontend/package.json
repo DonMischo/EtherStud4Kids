@@ -30,7 +30,8 @@
     "tiptap-markdown": "^0.8.10",
     "yjs": "^13.6.20",
     "y-websocket": "^2.1.0",
-    "qrcode.react": "^4.0.0"
+    "qrcode.react": "^4.0.0",
+    "jszip": "^3.10.1"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

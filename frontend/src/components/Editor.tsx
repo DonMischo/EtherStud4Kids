@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
-import { Plugin, TextSelection } from 'prosemirror-state'
+import { Plugin, PluginKey, TextSelection } from 'prosemirror-state'
+import { Decoration, DecorationSet } from 'prosemirror-view'
 import { Fragment, Slice } from 'prosemirror-model'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
@@ -94,6 +95,111 @@ function makeEnsureTrailingLinesExtension(count = 10) {
             tr.insert(tr.doc.content.size, paraType.create())
           tr.setMeta('trailingLines', true)
           return tr
+        },
+      })]
+    },
+  })
+}
+
+// Collapsible headings: clicking the ▼/▶ toggle before a heading hides/shows
+// all content between that heading and the next same-or-higher-level heading.
+// Collapse state is per-client view state — not synced to collaborators.
+function makeCollapsibleHeadingsExtension() {
+  return Extension.create({
+    name: 'collapsibleHeadings',
+
+    onCreate() {
+      if (!document.getElementById('es-collapse-styles')) {
+        const style = document.createElement('style')
+        style.id = 'es-collapse-styles'
+        style.textContent = [
+          '.es-collapsed { display: none !important; }',
+          '.es-collapse-btn {',
+          '  display: inline-flex; align-items: center; justify-content: center;',
+          '  width: 16px; height: 16px; cursor: pointer; user-select: none;',
+          '  font-size: 9px; color: var(--text-muted, #888); margin-right: 4px;',
+          '  border-radius: 3px; vertical-align: middle; flex-shrink: 0;',
+          '  transition: background 0.1s; line-height: 1;',
+          '}',
+          '.es-collapse-btn:hover { background: var(--border, #e5e7eb); color: var(--text-primary, #111); }',
+        ].join('\n')
+        document.head.appendChild(style)
+      }
+    },
+
+    addProseMirrorPlugins() {
+      const key = new PluginKey<Set<number>>('collapseHeadings')
+
+      return [new Plugin({
+        key,
+        state: {
+          init: () => new Set<number>(),
+          apply(tr, value) {
+            const toggle: number | undefined = tr.getMeta(key)
+            let next = value
+            if (toggle !== undefined) {
+              next = new Set(value)
+              if (next.has(toggle)) next.delete(toggle)
+              else next.add(toggle)
+            }
+            if (tr.docChanged && next.size > 0) {
+              const mapped = new Set<number>()
+              for (const pos of next) {
+                const mp = tr.mapping.map(pos, -1)
+                if (mp > 0) mapped.add(mp)
+              }
+              return mapped
+            }
+            return next
+          },
+        },
+        props: {
+          decorations(state) {
+            const collapsed = key.getState(state)!
+            const doc = state.doc
+            const decorations: Decoration[] = []
+
+            doc.descendants((node, pos) => {
+              if (node.type.name !== 'heading') return true
+              const isCollapsed = collapsed.has(pos)
+
+              const btn = document.createElement('span')
+              btn.className = 'es-collapse-btn'
+              btn.contentEditable = 'false'
+              btn.textContent = isCollapsed ? '▶' : '▼'
+              btn.setAttribute('data-heading-pos', String(pos))
+
+              decorations.push(Decoration.widget(pos + 1, btn, { side: -1, key: `collapse-${pos}` }))
+
+              if (isCollapsed) {
+                const level = node.attrs.level as number
+                let afterPos = pos + node.nodeSize
+                while (afterPos < doc.content.size) {
+                  const n = doc.nodeAt(afterPos)
+                  if (!n) break
+                  if (n.type.name === 'heading' && (n.attrs.level as number) <= level) break
+                  decorations.push(Decoration.node(afterPos, afterPos + n.nodeSize, { class: 'es-collapsed' }))
+                  afterPos += n.nodeSize
+                }
+              }
+              return false
+            })
+
+            return DecorationSet.create(doc, decorations)
+          },
+          handleDOMEvents: {
+            mousedown(view, event) {
+              const target = event.target as HTMLElement
+              if (!target.classList.contains('es-collapse-btn')) return false
+              event.preventDefault()
+              const posStr = target.getAttribute('data-heading-pos')
+              if (posStr !== null) {
+                const pos = parseInt(posStr, 10)
+                if (!isNaN(pos)) view.dispatch(view.state.tr.setMeta(key, pos))
+              }
+              return true
+            },
+          },
         },
       })]
     },
@@ -341,6 +447,7 @@ function stampSlice(slice: Slice, ownerValue: string): Slice {
 export interface EditorHandle {
   getHTML(): string
   getYdocState(): string
+  getMarkdown(): string
 }
 
 const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, participant, initialYdocState, onKicked }: Props, ref) {
@@ -407,6 +514,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
     Collaboration.configure({ document: ydoc }),
     CollaborationCursor.configure({ provider, user: { name: participant.name, color: participant.color } }),
     makeAutoColorExtension(participant.color, participant.is_teacher),
+    makeCollapsibleHeadingsExtension(),
     makeLineOwnershipExtension(participant.color, participant.is_teacher, provider),
     makeEnsureTrailingLinesExtension(10),
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -417,6 +525,22 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
     editorProps: {
       attributes: { style: 'min-height: 400px; outline: none; padding: 16px; font-size: 16px; line-height: 1.7; color: var(--text-primary);' },
       handleKeyDown(view, event) {
+        // Bracket wrapping — for everyone: if text is selected, wrap it instead of replacing
+        const PAIRS: Record<string, string> = { '[': ']', '{': '}', '(': ')' }
+        const close = PAIRS[event.key]
+        if (close) {
+          const { state } = view
+          const { from, to, empty } = state.selection
+          if (!empty) {
+            event.preventDefault()
+            const tr = state.tr
+            tr.insertText(close, to)   // insert closing at end first (doesn't shift `from`)
+            tr.insertText(event.key, from)
+            view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1, to + 1)))
+            return true
+          }
+        }
+
         if (participant.is_teacher) return false
         const { state } = view
         const { $from } = state.selection
@@ -510,6 +634,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
   useImperativeHandle(ref, () => ({
     getHTML: () => editor?.getHTML() ?? '',
     getYdocState: () => btoa(String.fromCharCode(...Y.encodeStateAsUpdate(ydoc))),
+    getMarkdown: () => editor?.storage.markdown.getMarkdown() ?? '',
   }), [editor, ydoc])
 
   return (

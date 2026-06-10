@@ -4,6 +4,8 @@ import { api } from '../api'
 import type { Session } from '../types'
 import Editor, { type EditorHandle } from '../components/Editor'
 import { htmlToLatex } from '../latexExport'
+import { htmlToDocx } from '../docxExport'
+import { htmlToOdt } from '../odtExport'
 import ParticipantList from '../components/ParticipantList'
 import ActionLog from '../components/ActionLog'
 import QRGenerator from '../components/QRGenerator'
@@ -92,6 +94,7 @@ export default function Room() {
   const [initialState, setInitialState] = useState<string | null | undefined>(undefined)
   const [saveMsg, setSaveMsg] = useState('')
   const [qrOpen, setQrOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [qrAnchor, setQrAnchor] = useState<{ top: number; right: number } | null>(null)
   const [isPermanent, setIsPermanent] = useState<boolean>(true)
   const [roomCode, setRoomCode] = useState<string | null>(null) // canonical code for API calls
@@ -146,6 +149,28 @@ export default function Room() {
     setQrOpen(true)
   }
 
+  function downloadFile(blob: Blob, filename: string) {
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename })
+    a.click(); URL.revokeObjectURL(a.href)
+  }
+
+  function downloadMarkdown() {
+    const md = editorRef.current?.getMarkdown() ?? ''
+    downloadFile(new Blob([md], { type: 'text/markdown' }), `room-${code}.md`)
+  }
+
+  async function downloadDocx() {
+    const html = editorRef.current?.getHTML() ?? ''
+    const blob = await htmlToDocx(html, `room-${code}`)
+    downloadFile(blob, `room-${code}.docx`)
+  }
+
+  async function downloadOdt() {
+    const html = editorRef.current?.getHTML() ?? ''
+    const blob = await htmlToOdt(html)
+    downloadFile(blob, `room-${code}.odt`)
+  }
+
   function downloadPdf() {
     const html = editorRef.current?.getHTML() ?? ''
     const win = window.open('', '_blank')
@@ -157,9 +182,7 @@ export default function Room() {
   function downloadLatex() {
     const html = editorRef.current?.getHTML() ?? ''
     const tex = htmlToLatex(html, code!)
-    const blob = new Blob([tex], { type: 'text/plain' })
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `room-${code}.tex` })
-    a.click(); URL.revokeObjectURL(a.href)
+    downloadFile(new Blob([tex], { type: 'text/plain' }), `room-${code}.tex`)
   }
 
   async function downloadLog() {
@@ -240,9 +263,25 @@ export default function Room() {
                 </button>
                 <button style={s.saveBtn} onClick={handleSave}>💾 Speichern</button>
                 {saveMsg && <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>{saveMsg}</div>}
-                <button style={s.outlineBtn} onClick={downloadPdf}>🖨️ Als PDF</button>
-                <button style={s.outlineBtn} onClick={downloadLatex}>📄 Als LaTeX</button>
-                <button style={s.outlineBtn} onClick={downloadLog}>📋 Log exportieren</button>
+
+                {/* Export sub-menu */}
+                <button
+                  style={{ ...s.outlineBtn, display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 14, paddingRight: 14 }}
+                  onClick={() => setExportOpen(o => !o)}
+                >
+                  <span>📤 Exportieren</span>
+                  <span style={{ fontSize: 10, color: 'var(--text-disabled)' }}>{exportOpen ? '▲' : '▼'}</span>
+                </button>
+                {exportOpen && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, paddingLeft: 8 }}>
+                    <button style={s.outlineBtn} onClick={downloadMarkdown}>📝 Markdown (.md)</button>
+                    <button style={s.outlineBtn} onClick={downloadDocx}>📄 Word (.docx)</button>
+                    <button style={s.outlineBtn} onClick={downloadOdt}>📋 ODT (.odt)</button>
+                    <button style={s.outlineBtn} onClick={downloadPdf}>🖨️ PDF</button>
+                    <button style={s.outlineBtn} onClick={downloadLatex}>📐 LaTeX (.tex)</button>
+                    <button style={s.outlineBtn} onClick={downloadLog}>📊 Log (.csv)</button>
+                  </div>
+                )}
               </div>
             </div>
 
