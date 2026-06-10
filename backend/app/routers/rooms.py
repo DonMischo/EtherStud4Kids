@@ -25,6 +25,11 @@ async def create_room(body: RoomCreate, db: AsyncSession = Depends(get_db)):
     while (await db.execute(select(Room).where(Room.code == code))).scalar_one_or_none():
         code = _gen_code()
 
+    if body.room_name:
+        clash = (await db.execute(select(Room).where(Room.room_name == body.room_name))).scalar_one_or_none()
+        if clash:
+            raise HTTPException(409, "Room name already taken")
+
     room = Room(
         code=code,
         room_name=body.room_name,

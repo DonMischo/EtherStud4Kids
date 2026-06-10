@@ -30,13 +30,13 @@ function elToOdt(el: HTMLElement): string {
     return `<text:p text:style-name="Preformatted_20_Text">${text}</text:p>`
   }
   if (tag === 'ul') {
-    return Array.from(el.querySelectorAll(':scope > li')).map(li => {
+    return Array.from(el.children).filter(c => c.tagName.toLowerCase() === 'li').map(li => {
       const liInner = Array.from(li.childNodes).map(walkOdtInline).join('')
       return `<text:list text:style-name="List_20_Bullet"><text:list-item><text:p text:style-name="List_20_Bullet">${liInner}</text:p></text:list-item></text:list>`
     }).join('')
   }
   if (tag === 'ol') {
-    return Array.from(el.querySelectorAll(':scope > li')).map(li => {
+    return Array.from(el.children).filter(c => c.tagName.toLowerCase() === 'li').map(li => {
       const liInner = Array.from(li.childNodes).map(walkOdtInline).join('')
       return `<text:list text:style-name="List_20_Number"><text:list-item><text:p text:style-name="List_20_Number">${liInner}</text:p></text:list-item></text:list>`
     }).join('')

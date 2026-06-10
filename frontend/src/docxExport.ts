@@ -45,7 +45,7 @@ function elToDocx(el: HTMLElement): string {
   }
   if (tag === 'ul' || tag === 'ol') {
     const style = tag === 'ul' ? 'ListBullet' : 'ListNumber'
-    return Array.from(el.querySelectorAll(':scope > li')).map(li => {
+    return Array.from(el.children).filter(c => c.tagName.toLowerCase() === 'li').map(li => {
       const liRuns = Array.from(li.childNodes).map(c => walkInline(c)).join('')
       return `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${liRuns}</w:p>`
     }).join('')

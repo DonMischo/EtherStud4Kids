@@ -17,7 +17,7 @@ class Room(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     code: Mapped[str] = mapped_column(String(8), unique=True, index=True)
-    room_name: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    room_name: Mapped[str | None] = mapped_column(String(8), unique=True, nullable=True)
     teacher_name: Mapped[str] = mapped_column(String(64))
     password_hash: Mapped[str] = mapped_column(String(256))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
