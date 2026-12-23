@@ -281,7 +281,7 @@ export default function Room() {
             initialYdocState={initialState}
             mode={mode}
             readOnly={mode === 'wortstaffel' && !isTeacher && !myTurn}
-            onKicked={() => nav(`/join/${code}?kicked=1`)}
+            onSessionEnded={kicked => nav(`/join/${code}${kicked ? '?kicked=1' : ''}`)}
             onModeChange={setMode}
           />
         </div>

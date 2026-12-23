@@ -32,7 +32,7 @@ interface Props {
   initialYdocState?: string | null
   mode: RoomMode
   readOnly?: boolean
-  onKicked?: () => void
+  onSessionEnded?: (kicked: boolean) => void
   onModeChange?: (mode: RoomMode) => void
 }
 
@@ -497,7 +497,7 @@ export interface EditorHandle {
   getMarkdown(): string
 }
 
-const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, participant, initialYdocState, mode, readOnly = false, onKicked, onModeChange }: Props, ref) {
+const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, participant, initialYdocState, mode, readOnly = false, onSessionEnded, onModeChange }: Props, ref) {
   const ydoc = useMemo(() => {
     const doc = new Y.Doc()
     if (initialYdocState)
@@ -540,9 +540,11 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
     provider.on('status', (e: any) => setConnected(e?.status === 'connected'))
     provider.on('connection-close', (event: any) => {
       setConnected(false)
-      if (event?.code === 4003) {
+      // 4003: kicked just now. 4001: token no longer valid (kicked while offline, or
+      // the room is gone); without this the browser would keep reconnecting forever.
+      if (event?.code === 4003 || event?.code === 4001) {
         localStorage.removeItem(`session_${roomCode}`)
-        onKicked?.()
+        onSessionEnded?.(event.code === 4003)
       }
     })
     provider.awareness.setLocalStateField('user', { name: participant.name, color: participant.color })

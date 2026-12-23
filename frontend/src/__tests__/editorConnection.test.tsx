@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
+import { bytesToBase64 } from '../base64'
 import Editor, { type EditorHandle } from '../components/Editor'
 import type { Participant } from '../types'
 
@@ -20,9 +21,10 @@ vi.mock('y-websocket', async () => {
         if (opts.connect !== false) this.connect()
       }
       on(name: string, f: (e: unknown) => void) { (this.listeners[name] ??= []).push(f) }
+      emit(name: string, e: unknown) { this.listeners[name]?.forEach(f => f(e)) }
       connect() {
         seen.connections++
-        this.listeners.status?.forEach(f => f({ status: 'connected' }))
+        this.emit('status', { status: 'connected' })
       }
       destroy() { this.awareness.destroy() }
     },
@@ -54,10 +56,9 @@ it('a document with a large pasted image can still be saved', async () => {
   const img = new Y.XmlElement('image')
   img.setAttribute('src', 'data:image/png;base64,' + 'A'.repeat(400_000))
   doc.getXmlFragment('default').push([img])
-  const state = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64')
-  const { ref, close } = await show({ initialYdocState: state }, true)
+  const { ref, close } = await show({ initialYdocState: bytesToBase64(Y.encodeStateAsUpdate(doc)) }, true)
   const saved = new Y.Doc()
-  Y.applyUpdate(saved, Buffer.from(ref.current!.getYdocState(), 'base64'))
+  Y.applyUpdate(saved, Uint8Array.from(atob(ref.current!.getYdocState()), c => c.charCodeAt(0)))
   expect(saved.getXmlFragment('default').toString()).toContain('A'.repeat(400_000))
   await close()
 })
@@ -66,6 +67,22 @@ it('a student who is not on turn sees the text but no tools', async () => {
   const { box, close } = await show({ mode: 'wortstaffel', readOnly: true }, false)
   expect(box.querySelector('[contenteditable]')!.getAttribute('contenteditable')).toBe('false')
   expect(box.querySelector('[title^="Bold"]')).toBeNull()
+  await close()
+})
+
+it.each([
+  ['kicked while connected', 4003, [[true]]],
+  ['kicked while offline or room gone: the server refuses the token', 4001, [[false]]],
+  ['connection lost', 1006, []],
+])('%s', async (_what, code, calls) => {
+  const removeItem = vi.fn()
+  vi.stubGlobal('localStorage', { removeItem })  // Node's own, empty one hides happy-dom's
+  const onSessionEnded = vi.fn()
+  const { close } = await show({ onSessionEnded }, false)
+  await act(async () => seen.provider.emit('connection-close', { code }))
+  expect(onSessionEnded.mock.calls).toEqual(calls)
+  expect(removeItem.mock.calls).toEqual(calls.map(() => ['session_ABC123']))
+  vi.unstubAllGlobals()
   await close()
 })
 
