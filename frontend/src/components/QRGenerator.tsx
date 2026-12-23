@@ -1,6 +1,6 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { QRCodeSVG } from 'qrcode.react'
-import { useTheme } from '../useTheme'
 
 interface Props {
   roomCode: string
@@ -22,7 +22,7 @@ export default function QRGenerator({ roomCode }: Props) {
   const [addressList, setAddressList] = useState<string[]>(loadAddressList)
   const isLocalhost = /^(localhost|127\.|0\.0\.0\.0)/.test(window.location.hostname)
   const [showCustom, setShowCustom] = useState(isLocalhost)
-  const { isDark } = useTheme()
+  const [enlarged, setEnlarged] = useState(false)
 
   const joinUrl = `${base}/join/${roomCode}`
 
@@ -44,7 +44,21 @@ export default function QRGenerator({ roomCode }: Props) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <QRCodeSVG value={joinUrl} size={180} bgColor={isDark ? '#1e293b' : '#ffffff'} fgColor={isDark ? '#e2e8f0' : '#000000'} />
+      {/* Dark on white in both themes: many scanners cannot read inverted codes. */}
+      <button onClick={() => setEnlarged(true)} title="QR-Code vergrößern"
+        style={{ padding: 0, border: 'none', background: 'none', cursor: 'zoom-in', alignSelf: 'center', lineHeight: 0 }}>
+        <QRCodeSVG value={joinUrl} size={180} marginSize={2} />
+      </button>
+      {enlarged && createPortal(
+        <div role="dialog" aria-label="QR-Code vergrößert" onClick={() => setEnlarged(false)} style={{
+          position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.8)', cursor: 'zoom-out',
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20,
+        }}>
+          <QRCodeSVG value={joinUrl} marginSize={2} style={{ width: 'min(78vw, 78vh)', height: 'auto', borderRadius: 12 }} />
+          <div style={{ color: '#fff', fontFamily: 'monospace', wordBreak: 'break-all' }}>{joinUrl}</div>
+        </div>,
+        document.body,
+      )}
       <div style={{ fontSize: 11, wordBreak: 'break-all', color: 'var(--text-muted)', background: 'var(--bg-subtle)', padding: '6px 8px', borderRadius: 6 }}>
         {joinUrl}
       </div>

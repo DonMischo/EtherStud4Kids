@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel
 
 
@@ -16,10 +17,12 @@ class RoomOut(BaseModel):
     created_at: datetime
     is_active: bool
     is_permanent: bool
+    mode: str
 
 
 class RoomPatch(BaseModel):
-    is_permanent: bool
+    is_permanent: bool | None = None
+    mode: Literal["free", "wortstaffel"] | None = None
 
 
 class TeacherLogin(BaseModel):
@@ -30,15 +33,19 @@ class ParticipantJoin(BaseModel):
     name: str
 
 
-class ParticipantOut(BaseModel):
+class ParticipantListOut(BaseModel):
     id: str
     name: str
     color: str
-    session_token: str
     is_kicked: bool
     rejoin_allowed: bool
     is_teacher: bool
     joined_at: datetime
+
+
+class ParticipantOut(ParticipantListOut):
+    """Only for the person themselves: whoever has the token acts as them."""
+    session_token: str
 
 
 class KickRequest(BaseModel):

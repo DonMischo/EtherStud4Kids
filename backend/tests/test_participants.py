@@ -122,3 +122,11 @@ async def test_rejoin_toggle_student_forbidden(client: AsyncClient, room_with_st
         json={"participant_id": student["id"], "allowed": True},
     )
     assert r.status_code == 403
+
+
+async def test_participant_list_does_not_reveal_tokens(client: AsyncClient, room_with_student):
+    """A session token is enough to act as that person."""
+    room_json, teacher_token, _ = room_with_student
+    r = await client.get(f"/api/rooms/{room_json['code']}/participants?token={teacher_token}")
+    assert len(r.json()) == 2
+    assert all("session_token" not in p for p in r.json())

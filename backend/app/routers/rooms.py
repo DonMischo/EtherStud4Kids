@@ -124,7 +124,10 @@ async def patch_room(slug: str, body: RoomPatch, token: str, db: AsyncSession = 
     )).scalar_one_or_none()
     if not teacher:
         raise HTTPException(403, "Not authorized")
-    room.is_permanent = body.is_permanent
+    if body.is_permanent is not None:
+        room.is_permanent = body.is_permanent
+    if body.mode is not None:
+        room.mode = body.mode
     await db.commit()
     await db.refresh(room)
     return room

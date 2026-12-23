@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import type { Participant } from '../types'
+import type { ListedParticipant } from '../types'
 
 interface Props {
   roomCode: string
   token: string
+  turn?: { current: string | null; onSet: (participantId: string) => void }  // Wortstaffel only
 }
 
-export default function ParticipantList({ roomCode, token }: Props) {
-  const [participants, setParticipants] = useState<Participant[]>([])
+export default function ParticipantList({ roomCode, token, turn }: Props) {
+  const [participants, setParticipants] = useState<ListedParticipant[]>([])
 
   async function load() {
     try { setParticipants(await api.listParticipants(roomCode, token)) } catch {}
@@ -20,12 +21,13 @@ export default function ParticipantList({ roomCode, token }: Props) {
     return () => clearInterval(id)
   }, [roomCode, token])
 
-  async function kick(p: Participant) {
+  async function kick(p: ListedParticipant) {
+    if (!confirm(`${p.name} kicken?`)) return
     await api.kick(roomCode, token, p.id)
     load()
   }
 
-  async function toggleRejoin(p: Participant) {
+  async function toggleRejoin(p: ListedParticipant) {
     await api.toggleRejoin(roomCode, token, p.id, !p.rejoin_allowed)
     load()
   }
@@ -44,6 +46,12 @@ export default function ParticipantList({ roomCode, token }: Props) {
         }}>
           <div style={{ width: 10, height: 10, borderRadius: '50%', background: p.color, flexShrink: 0 }} />
           <span style={{ flex: 1, fontSize: 14, fontWeight: 500, color: 'var(--text-primary)' }}>{p.name}</span>
+          {turn && !p.is_kicked && (
+            <button
+              style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, border: 'none', cursor: 'pointer', background: turn.current === p.id ? '#16a34a' : 'var(--border)', color: turn.current === p.id ? '#fff' : 'var(--text-secondary)' }}
+              onClick={() => turn.onSet(p.id)}
+            >{turn.current === p.id ? '✓ Dran' : 'Dran'}</button>
+          )}
           {p.is_kicked ? (
             <button
               title="Allow rejoin"

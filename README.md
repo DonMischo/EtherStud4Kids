@@ -7,8 +7,12 @@ A real-time collaborative document editor for classroom use. Teachers create a r
 - **Real-time collaboration** via Yjs CRDT + WebSocket sync
 - **Per-student colour coding** — each student's text is visually tagged with their colour
 - **Line ownership** — students can only edit their own lines; teachers can edit everything
+- **Free and locked blocks** — teachers can open a block for everyone or lock it completely
+- **Wortstaffel** — optional writing mode in which one student writes at a time, in turn
+- **Images and files** — paste, drop or upload images and documents (PDF, Office, text; max. 20 MB); documents appear as links
+- **Automatic saving** — a permanent room is saved when the last person leaves
 - **Teacher controls** — kick students, toggle rejoin permission, view live activity log
-- **QR code** — floating overlay with the room join link, customisable base URL
+- **QR code** — floating overlay with the room join link, customisable base URL; click to enlarge
 - **Export**
   - PDF — prints only the document content in a clean layout
   - LuaLaTeX `.tex` — fully formatted, ready to compile with `lualatex`
@@ -79,6 +83,7 @@ The Vite dev server proxies `/api` and `/ws` to `localhost:8000`.
 | `DATABASE_URL` | SQLAlchemy async URL, e.g. `postgresql+asyncpg://user:pass@db/dbname` |
 | `SECRET_KEY` | Random secret used for session tokens |
 | `DB_PASSWORD` | Postgres password (used by docker-compose only) |
+| `UPLOAD_DIR` | Folder for uploaded files, default `uploads` (a named volume in docker-compose) |
 
 ## Compiling LuaLaTeX exports
 
@@ -104,9 +109,11 @@ Run twice if the document contains cross-references.
 │   │   ├── routers/
 │   │   │   ├── rooms.py     # Room CRUD, join, activity log
 │   │   │   ├── participants.py  # Kick, rejoin toggle
-│   │   │   └── documents.py    # Save / load Yjs state
+│   │   │   ├── documents.py    # Save / load Yjs state
+│   │   │   └── files.py        # Uploads into a room
 │   │   └── ws/
-│   │       └── collab.py    # WebSocket Yjs sync handler
+│   │       ├── collab.py    # WebSocket Yjs sync handler
+│   │       └── turns.py     # Whose turn it is (Wortstaffel)
 │   └── requirements.txt
 ├── frontend/
 │   └── src/

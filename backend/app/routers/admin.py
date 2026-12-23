@@ -1,4 +1,5 @@
 import secrets
+import shutil
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -7,6 +8,7 @@ from ..database import get_db
 from ..models import Room, AdminUser
 from ..schemas import AdminSetup, AdminLogin, AdminToken, RoomOut
 from ..auth import hash_password, verify_password
+from .helpers import room_files_dir
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -66,4 +68,5 @@ async def delete_room(code: str, token: str, db: AsyncSession = Depends(get_db))
         raise HTTPException(404, "Room not found")
     await db.delete(room)
     await db.commit()
+    shutil.rmtree(room_files_dir(room.id), ignore_errors=True)
     return {"ok": True}

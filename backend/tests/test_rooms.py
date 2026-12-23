@@ -152,3 +152,32 @@ async def test_log_activity_kicked_student_forbidden(client: AsyncClient, room_w
         json={"action": "insert", "detail": "x"},
     )
     assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Writing mode
+# ---------------------------------------------------------------------------
+
+async def test_patch_room_mode_leaves_permanent_alone(client: AsyncClient, room):
+    room_json, token = room
+    url = f"/api/rooms/{room_json['code']}?token={token}"
+    assert room_json["mode"] == "free"
+    await client.patch(url, json={"is_permanent": False})
+    r = await client.patch(url, json={"mode": "wortstaffel"})
+    assert (r.json()["mode"], r.json()["is_permanent"]) == ("wortstaffel", False)
+    assert (await client.patch(url, json={"mode": "quatsch"})).status_code == 422
+
+
+async def test_database_from_an_older_version_is_upgraded(client: AsyncClient):
+    """create_all never alters existing tables, so startup has to add the column."""
+    from sqlalchemy import text
+    from app.database import add_missing_columns, engine
+    async with engine.begin() as conn:
+        await conn.execute(text("ALTER TABLE rooms DROP COLUMN mode"))
+        await conn.execute(text(
+            "INSERT INTO rooms (id, code, teacher_name, password_hash, created_at, is_active, is_permanent)"
+            " VALUES ('1', 'OLD123', 'T', 'x', '2026-01-01 00:00:00', 1, 1)"
+        ))
+        await conn.run_sync(add_missing_columns)
+        await conn.run_sync(add_missing_columns)  # every later start
+    assert (await client.get("/api/rooms/OLD123")).json()["mode"] == "free"

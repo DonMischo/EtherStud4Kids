@@ -23,6 +23,7 @@ class Room(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_permanent: Mapped[bool] = mapped_column(Boolean, default=True)
+    mode: Mapped[str] = mapped_column(String(16), default="free", server_default="free")  # "free" | "wortstaffel"
 
     participants: Mapped[list["Participant"]] = relationship(back_populates="room", cascade="all, delete-orphan")
     document: Mapped["Document | None"] = relationship(back_populates="room", uselist=False, cascade="all, delete-orphan")

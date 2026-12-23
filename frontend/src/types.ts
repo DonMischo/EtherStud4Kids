@@ -1,3 +1,6 @@
+/** free: everyone writes at once. wortstaffel: one student at a time, in turn. */
+export type RoomMode = 'free' | 'wortstaffel'
+
 export interface Room {
   id: string
   code: string
@@ -6,17 +9,21 @@ export interface Room {
   created_at: string
   is_active: boolean
   is_permanent: boolean
+  mode: RoomMode
 }
 
-export interface Participant {
+export interface ListedParticipant {
   id: string
   name: string
   color: string
-  session_token: string
   is_kicked: boolean
   rejoin_allowed: boolean
   is_teacher: boolean
   joined_at: string
+}
+
+export interface Participant extends ListedParticipant {
+  session_token: string
 }
 
 export interface ActionLogEntry {

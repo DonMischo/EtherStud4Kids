@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { api } from '../api'
-import type { Session } from '../types'
+import type { RoomMode, Session } from '../types'
+import { useTurns } from '../useTurns'
 import Editor, { type EditorHandle } from '../components/Editor'
 import { htmlToLatex } from '../latexExport'
 import { htmlToDocx } from '../docxExport'
@@ -98,7 +99,9 @@ export default function Room() {
   const [qrAnchor, setQrAnchor] = useState<{ top: number; right: number } | null>(null)
   const [isPermanent, setIsPermanent] = useState<boolean>(true)
   const [roomCode, setRoomCode] = useState<string | null>(null) // canonical code for API calls
+  const [mode, setMode] = useState<RoomMode | null>(null)
   const editorRef = useRef<EditorHandle>(null)
+  const turns = useTurns(code!, session?.participant.session_token, mode === 'wortstaffel')
 
   useEffect(() => {
     const raw = localStorage.getItem(`session_${code}`)
@@ -111,10 +114,12 @@ export default function Room() {
     // Fetch room to get canonical code + is_permanent
     api.getRoom(code!).then(room => {
       setRoomCode(room.code)
+      setMode(room.mode)
       const stored = getStoredPermanent(room.code)
       setIsPermanent(stored !== null ? stored : room.is_permanent)
     }).catch(() => {
       setRoomCode(code!)
+      setMode('free')
       const stored = getStoredPermanent(code!)
       setIsPermanent(stored !== null ? stored : true)
     })
@@ -136,9 +141,17 @@ export default function Room() {
     const next = !isPermanent
     if (!next && !confirm('Temporär: Raum wird gelöscht sobald er leer ist. Fortfahren?')) return
     try {
-      await api.patchRoom(code!, session.participant.session_token, next)
+      await api.patchRoom(code!, session.participant.session_token, { is_permanent: next })
       setIsPermanent(next)
       updateStoredPermanent(roomCode, next)
+    } catch (e: any) { alert('Fehler: ' + e.message) }
+  }
+
+  async function changeMode(next: RoomMode) {
+    if (!session) return
+    try {
+      await api.patchRoom(code!, session.participant.session_token, { mode: next })
+      setMode(next)
     } catch (e: any) { alert('Fehler: ' + e.message) }
   }
 
@@ -171,12 +184,15 @@ export default function Room() {
     downloadFile(blob, `room-${code}.odt`)
   }
 
-  function downloadPdf() {
+  async function downloadPdf() {
     const html = editorRef.current?.getHTML() ?? ''
     const win = window.open('', '_blank')
     if (!win) return
     win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Room ${code}</title><style>body{font-family:serif;font-size:16px;line-height:1.7;max-width:800px;margin:40px auto;padding:0 20px}img{max-width:100%}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px}h1,h2,h3,h4,h5,h6{break-after:avoid;page-break-after:avoid}@media print{@page{margin:20mm}}</style></head><body>${html}</body></html>`)
-    win.document.close(); win.focus(); win.print()
+    win.document.close(); win.focus()
+    // Uploaded images are loaded from the server; print only once they are there.
+    await Promise.all(Array.from(win.document.images, img => img.decode().catch(() => {})))
+    win.print()
   }
 
   function downloadLatex() {
@@ -198,12 +214,13 @@ export default function Room() {
     } catch {}
   }
 
-  if (!session || initialState === undefined) {
+  if (!session || initialState === undefined || mode === null) {
     return <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Loading…</div>
   }
 
   const { participant } = session
   const isTeacher = participant.is_teacher
+  const myTurn = turns.current === participant.id
 
   return (
     <div style={s.page}>
@@ -241,13 +258,33 @@ export default function Room() {
 
       {/* Body */}
       <div style={{ display: 'grid', gridTemplateColumns: isTeacher ? '1fr 270px' : '1fr', gap: 16, alignItems: 'start' }}>
-        <Editor
-          ref={editorRef}
-          roomCode={code!}
-          participant={participant}
-          initialYdocState={initialState}
-          onKicked={() => nav(`/join/${code}?kicked=1`)}
-        />
+        <div style={{ minWidth: 0 }}>
+          {mode === 'wortstaffel' && !isTeacher && (
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+              padding: '10px 16px', marginBottom: 12, borderRadius: 10, fontSize: 14,
+              background: myTurn ? '#dcfce7' : 'var(--bg-card)', color: myTurn ? '#15803d' : 'var(--text-muted)',
+            }}>
+              {myTurn ? <strong>✍️ Du bist dran!</strong> : '⏳ Bitte warten, bis du dran bist.'}
+              {myTurn && (
+                <button
+                  style={{ padding: '5px 14px', borderRadius: 8, border: 'none', background: '#16a34a', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                  onClick={() => turns.send({ action: 'next_turn' })}
+                >Fertig →</button>
+              )}
+            </div>
+          )}
+          <Editor
+            ref={editorRef}
+            roomCode={code!}
+            participant={participant}
+            initialYdocState={initialState}
+            mode={mode}
+            readOnly={mode === 'wortstaffel' && !isTeacher && !myTurn}
+            onKicked={() => nav(`/join/${code}?kicked=1`)}
+            onModeChange={setMode}
+          />
+        </div>
 
         {isTeacher && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, position: 'sticky', top: 20, alignSelf: 'start' }}>
@@ -285,8 +322,35 @@ export default function Room() {
               </div>
             </div>
 
+            <CollapsePanel title="Schreibmodus" defaultOpen={true}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {([
+                  ['free', '✍️ Frei', 'Alle schreiben gleichzeitig'],
+                  ['wortstaffel', '🔄 Wortstaffel', 'Reihum: eine Person schreibt'],
+                ] as const).map(([value, label, hint]) => (
+                  <button key={value} title={hint} onClick={() => changeMode(value)} style={{
+                    ...s.outlineBtn,
+                    background: mode === value ? 'var(--accent-light)' : 'var(--bg-input)',
+                    color: mode === value ? 'var(--accent)' : 'var(--text-secondary)',
+                  }}>{label}</button>
+                ))}
+                {mode === 'wortstaffel' && (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button style={{ ...s.saveBtn, flex: 1 }} onClick={() => turns.send({ action: 'next_turn' })}>▶ Nächste</button>
+                    <button style={{ ...s.outlineBtn, width: 40 }} title="Niemand ist dran" onClick={() => turns.send({ action: 'clear_turn' })}>✕</button>
+                  </div>
+                )}
+              </div>
+            </CollapsePanel>
+
             <CollapsePanel title="Schüler" defaultOpen={true}>
-              <ParticipantList roomCode={code!} token={participant.session_token} />
+              <ParticipantList
+                roomCode={code!} token={participant.session_token}
+                turn={mode === 'wortstaffel' ? {
+                  current: turns.current,
+                  onSet: id => turns.send({ action: 'set_turn', participant_id: id }),
+                } : undefined}
+              />
             </CollapsePanel>
 
             <CollapsePanel title="Aktivitätslog" defaultOpen={false}>

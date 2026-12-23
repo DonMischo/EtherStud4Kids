@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from ..database import get_db
 from ..models import Room, Participant, ActionLog
-from ..schemas import ParticipantOut, KickRequest, RejoinToggle
+from ..schemas import ParticipantListOut, KickRequest, RejoinToggle
 from ..ws.collab import kick_ws
 from .helpers import resolve_room
 
@@ -28,7 +28,7 @@ async def _require_teacher(code: str, token: str, db: AsyncSession) -> tuple[Roo
     return room, teacher
 
 
-@router.get("/{code}/participants", response_model=list[ParticipantOut])
+@router.get("/{code}/participants", response_model=list[ParticipantListOut])
 async def list_participants(code: str, token: str, db: AsyncSession = Depends(get_db)):
     room, _ = await _require_teacher(code, token, db)
     participants = (await db.execute(

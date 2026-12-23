@@ -1,12 +1,14 @@
 import logging
+import shutil
 from collections import defaultdict
+from datetime import datetime
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from pycrdt import Doc
 from sqlalchemy import select
 
 from ..database import AsyncSessionLocal
 from ..models import Participant, ActionLog, Room, Document
-from ..routers.helpers import resolve_room
+from ..routers.helpers import room_files_dir
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -142,8 +144,13 @@ async def collab_ws(ws: WebSocket, room_slug: str, token: str = Query(...)):
                         doc.apply_update(bytes(saved.ydoc_state))
                         log.info("Seeded doc from DB for room=%s", room_code)
         except Exception as e:
-            log.warning("Could not seed doc from DB for room=%s: %s", room_code, e)
-        _docs[room_code] = doc
+            # Don't carry on with an empty document: it would later be saved
+            # over the stored text. The browser reconnects and tries again.
+            log.error("Could not seed doc from DB for room=%s: %s", room_code, e)
+            await ws.close(code=1011)
+            return
+        # Someone else may have been faster while this one was loading.
+        doc = _docs.setdefault(room_code, doc)
     else:
         doc = _docs[room_code]
     _clients[room_code].add(ws)
@@ -200,10 +207,12 @@ async def collab_ws(ws: WebSocket, room_slug: str, token: str = Query(...)):
         log.error("Unexpected WS error for %s: %s", participant.name, e, exc_info=True)
     finally:
         _clients[room_code].discard(ws)
-        _participant_ws.pop(participant.id, None)
+        if _participant_ws.get(participant.id) is ws:  # not the new socket after a reload
+            del _participant_ws[participant.id]
         await _write_log(participant.room_id, participant.name, "disconnect")
 
-        # Delete temporär rooms when the last user leaves
+        # When the last user leaves: delete temporär rooms, save permanent ones
+        # and drop their document from memory
         if not _clients.get(room_code):
             try:
                 async with AsyncSessionLocal() as db:
@@ -214,6 +223,21 @@ async def collab_ws(ws: WebSocket, room_slug: str, token: str = Query(...)):
                         await db.delete(room)
                         await db.commit()
                         _docs.pop(room_code, None)
+                        shutil.rmtree(room_files_dir(room.id), ignore_errors=True)
                         log.info("Cleaned up temporär room %s", room_code)
+                    elif room:
+                        saved = (await db.execute(
+                            select(Document).where(Document.room_id == room.id)
+                        )).scalar_one_or_none()
+                        if not saved:
+                            saved = Document(room_id=room.id)
+                            db.add(saved)
+                        if saved.ydoc_state:  # keep what the save button stored
+                            doc.apply_update(bytes(saved.ydoc_state))
+                        saved.ydoc_state = bytes(doc.get_update())
+                        saved.saved_at = datetime.utcnow()
+                        await db.commit()
+                        if not _clients.get(room_code):
+                            _docs.pop(room_code, None)
             except Exception as e:
                 log.warning("Could not clean up room %s: %s", room_code, e)

@@ -116,7 +116,7 @@ export default function Home() {
     const next = !room.is_permanent
     if (!next && !confirm('Temporär: Raum wird gelöscht sobald er leer ist. Fortfahren?')) return
     try {
-      await api.patchRoom(room.room_name ?? room.code, room.session_token, next)
+      await api.patchRoom(room.room_name ?? room.code, room.session_token, { is_permanent: next })
       const updated = rooms.map(r => r.code === room.code ? { ...r, is_permanent: next } : r)
       saveRooms(updated); setRooms(updated)
     } catch (e: any) { alert('Fehler: ' + e.message) }

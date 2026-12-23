@@ -11,8 +11,7 @@ Each test gets a clean schema: the autouse `reset_database` fixture calls
 create_all before the test and drop_all after.
 """
 import os
-import sys
-from unittest.mock import MagicMock, AsyncMock
+import tempfile
 
 # ---------------------------------------------------------------------------
 # Must happen before any app import
@@ -21,13 +20,7 @@ from unittest.mock import MagicMock, AsyncMock
 # pydantic_settings reads DATABASE_URL from os.environ on first Settings() call
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./tests/test_temp.db"
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
-
-# pycrdt requires a Rust extension that may not be available in CI / dev.
-# Stub it out — tests never use WebSocket/CRDT functionality.
-_pycrdt_stub = MagicMock()
-_pycrdt_stub.Doc = MagicMock
-sys.modules.setdefault("pycrdt", _pycrdt_stub)
-sys.modules.setdefault("pycrdt_websocket", MagicMock())
+os.environ["UPLOAD_DIR"] = tempfile.mkdtemp()
 
 import pytest
 import pytest_asyncio

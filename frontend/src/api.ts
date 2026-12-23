@@ -1,10 +1,11 @@
-import type { Room, Participant, ActionLogEntry } from './types'
+import type { Room, Participant, ListedParticipant, ActionLogEntry } from './types'
 
 const BASE = ''
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    // For a file the browser sets the type itself, including the boundary.
+    headers: init?.body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
     ...init,
   })
   if (!res.ok) {
@@ -21,10 +22,10 @@ export const api = {
       body: JSON.stringify({ teacher_name, password, room_name: room_name || null }),
     }),
 
-  patchRoom: (code: string, token: string, is_permanent: boolean) =>
+  patchRoom: (code: string, token: string, changes: Partial<Pick<Room, 'is_permanent' | 'mode'>>) =>
     req<Room>(`/api/rooms/${code}?token=${token}`, {
       method: 'PATCH',
-      body: JSON.stringify({ is_permanent }),
+      body: JSON.stringify(changes),
     }),
 
   teacherLogin: (code: string, password: string) =>
@@ -42,7 +43,7 @@ export const api = {
     }),
 
   listParticipants: (code: string, token: string) =>
-    req<Participant[]>(`/api/rooms/${code}/participants?token=${token}`),
+    req<ListedParticipant[]>(`/api/rooms/${code}/participants?token=${token}`),
 
   kick: (code: string, token: string, participant_id: string) =>
     req(`/api/rooms/${code}/kick?token=${token}`, {
@@ -67,6 +68,13 @@ export const api = {
 
   loadDocument: (code: string, token: string) =>
     req<{ ydoc_state: string | null }>(`/api/rooms/${code}/document?token=${token}`),
+
+  uploadFile: (code: string, token: string, file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    return req<{ url: string; filename: string; is_image: boolean }>(
+      `/api/rooms/${code}/files?token=${token}`, { method: 'POST', body })
+  },
 
   logActivity: (code: string, token: string, action: string, detail: string) =>
     req(`/api/rooms/${code}/activity?token=${token}`, {

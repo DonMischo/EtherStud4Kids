@@ -3,7 +3,11 @@ import type { Editor } from '@tiptap/react'
 
 interface Props {
   editor: Editor
+  onUploadFile: (file: File) => void
+  onMarkBlocks?: (mark: 'freeBlock' | 'locked' | null) => void  // teachers only
 }
+
+const UPLOAD_TYPES = '.jpg,.jpeg,.png,.gif,.webp,.svg,.pdf,.docx,.odt,.pptx,.odp,.xlsx,.ods,.txt,.csv,.md'
 
 const sep = <div style={{ width: 1, background: 'var(--border)', margin: '0 4px', alignSelf: 'stretch' }} />
 
@@ -55,7 +59,7 @@ function Btn({
   )
 }
 
-export default function Toolbar({ editor }: Props) {
+export default function Toolbar({ editor, onUploadFile, onMarkBlocks }: Props) {
   const inTable = editor.isActive('table')
   const [imgDialog, setImgDialog] = useState(false)
   const [imgUrl, setImgUrl] = useState('')
@@ -68,14 +72,10 @@ export default function Toolbar({ editor }: Props) {
     setImgDialog(false)
   }
 
-  function insertImageFile(e: React.ChangeEvent<HTMLInputElement>) {
+  function uploadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      editor.chain().focus().setImage({ src: reader.result as string }).run()
-    }
-    reader.readAsDataURL(file)
+    onUploadFile(file)
     e.target.value = ''
     setImgDialog(false)
   }
@@ -168,16 +168,16 @@ export default function Toolbar({ editor }: Props) {
 
       {sep}
 
-      {/* Image */}
+      {/* Image / file */}
       <div style={{ position: 'relative' }}>
-        <Btn onClick={() => setImgDialog(d => !d)} active={imgDialog} title="Insert image">🖼</Btn>
+        <Btn onClick={() => setImgDialog(d => !d)} active={imgDialog} title="Insert image or file">🖼</Btn>
         {imgDialog && (
           <div style={{
             position: 'absolute', top: '110%', left: 0, zIndex: 50,
             background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8,
             padding: 10, boxShadow: '0 4px 12px var(--shadow)', width: 240,
           }}>
-            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--text-secondary)' }}>Insert image</div>
+            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--text-secondary)' }}>Insert image or file</div>
             <input
               style={{ width: '100%', padding: '5px 8px', borderRadius: 5, border: '1px solid var(--border-input)', fontSize: 12, marginBottom: 6, background: 'var(--bg-input)', color: 'var(--text-primary)' }}
               placeholder="https://... or paste URL"
@@ -194,7 +194,7 @@ export default function Toolbar({ editor }: Props) {
               onClick={() => fileRef.current?.click()}
               style={{ width: '100%', padding: '5px 0', borderRadius: 5, border: '1px solid var(--border)', background: 'var(--bg-subtle)', color: 'var(--text-secondary)', fontSize: 12, cursor: 'pointer' }}
             >📁 Upload file</button>
-            <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={insertImageFile} />
+            <input ref={fileRef} type="file" accept={UPLOAD_TYPES} style={{ display: 'none' }} onChange={uploadFile} />
           </div>
         )}
       </div>
@@ -204,6 +204,13 @@ export default function Toolbar({ editor }: Props) {
       {/* History */}
       <Btn onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()} title="Undo">↩</Btn>
       <Btn onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()} title="Redo">↪</Btn>
+
+      {onMarkBlocks && (<>
+        {sep}
+        <Btn onClick={() => onMarkBlocks('freeBlock')} title="Als freie Zone markieren (alle können bearbeiten)">🔓 Frei</Btn>
+        <Btn onClick={() => onMarkBlocks('locked')} title="Sperren (niemand kann bearbeiten)">🔒 Sperren</Btn>
+        <Btn onClick={() => onMarkBlocks(null)} title="Freigabe oder Sperre aufheben">✕ Aufheben</Btn>
+      </>)}
 
     </div>
   )

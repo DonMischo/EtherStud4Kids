@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { useEditor, EditorContent } from '@tiptap/react'
+import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection } from 'prosemirror-state'
 import { Decoration, DecorationSet } from 'prosemirror-view'
@@ -17,18 +17,23 @@ import TableRow from '@tiptap/extension-table-row'
 import TableHeader from '@tiptap/extension-table-header'
 import TableCell from '@tiptap/extension-table-cell'
 import Image from '@tiptap/extension-image'
+import Link from '@tiptap/extension-link'
 import { Markdown } from 'tiptap-markdown'
 import Toolbar from './Toolbar'
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
-import type { Participant } from '../types'
+import type { Participant, RoomMode } from '../types'
 import { api } from '../api'
+import { bytesToBase64 } from '../base64'
 
 interface Props {
   roomCode: string
   participant: Participant
   initialYdocState?: string | null
+  mode: RoomMode
+  readOnly?: boolean
   onKicked?: () => void
+  onModeChange?: (mode: RoomMode) => void
 }
 
 const WS_BASE = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`
@@ -216,7 +221,10 @@ function makeCollapsibleHeadingsExtension() {
 // the ReplaceAroundStep from setNodeMarkup conflicts with the text-insert
 // step that is still being processed in the Yjs shared type, causing the
 // just-typed text to be wiped.
-function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider: WebsocketProvider) {
+//
+// The teacher can override this per block: a `freeBlock` may be edited by
+// everyone, a `locked` one by nobody until it is unlocked again.
+export function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider: WebsocketProvider) {
   return Extension.create({
     name: 'lineOwnership',
 
@@ -235,6 +243,22 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider
                 style: `border-left: 3px solid ${attrs.lineOwner}; padding-left: 10px;`,
               }
             },
+          },
+          // Unset has to be null, not false: y-prosemirror skips null but would
+          // see false as a change to every block of an existing document.
+          freeBlock: {
+            default: null,
+            parseHTML: el => el.getAttribute('data-free-block') === 'true' || null,
+            renderHTML: attrs => attrs.freeBlock
+              ? { 'data-free-block': 'true', style: 'background: rgba(34,197,94,0.07); border-left: 3px solid #22c55e; padding-left: 10px;' }
+              : {},
+          },
+          locked: {
+            default: null,
+            parseHTML: el => el.getAttribute('data-locked') === 'true' || null,
+            renderHTML: attrs => attrs.locked
+              ? { 'data-locked': 'true', style: 'background: rgba(239,68,68,0.05); border-left: 3px solid #ef4444; padding-left: 10px; opacity: 0.7;' }
+              : {},
           },
         },
       }]
@@ -255,6 +279,7 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider
             if (tr.docChanged &&
                 !tr.getMeta('y-sync$') &&
                 !tr.getMeta('lineClaim') &&
+                !tr.getMeta('blockControl') &&
                 !tr.getMeta('trailingLines')) {
               hadLocalChange = true
             }
@@ -284,6 +309,7 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider
 
                   state.doc.descendants((node: any, pos: number) => {
                     if (!node.isBlock || node.isLeaf || done.has(pos)) return true
+                    if (node.attrs?.freeBlock) return false  // belongs to everyone
                     done.add(pos)
                     if (!node.attrs?.lineOwner && node.content.size > 0) {
                       try {
@@ -318,8 +344,8 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider
                 const $pos = doc.resolve(safePos)
                 if ($pos.depth < 1) return false
                 const curIdx = $pos.index(0)
-                const owner = doc.child(curIdx).attrs?.lineOwner
-                if (!owner || owner === myColor) return false
+                const { lineOwner: owner, freeBlock } = doc.child(curIdx).attrs
+                if (freeBlock || !owner || owner === myColor) return false
 
                 // Find next unowned or self-owned block
                 let targetIdx = -1
@@ -380,12 +406,14 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider
           },
         })] : []),
 
-        // Guard: students cannot modify blocks owned by someone else,
-        // OR blocks where a teacher is currently present (checked via awareness).
-        // Teachers bypass this entirely — they can edit anything.
-        ...(!isTeacher ? [new Plugin({
+        // Guard: nobody can modify a locked block. Apart from that, students
+        // cannot modify blocks owned by someone else, OR blocks where a teacher
+        // is currently present (checked via awareness), unless the block is free.
+        // Teachers can edit anything that isn't locked.
+        new Plugin({
           filterTransaction(tr, state) {
             if (tr.getMeta('y-sync$') || tr.getMeta('lineClaim') || tr.getMeta('trailingLines')) return true
+            if (tr.getMeta('blockControl')) return true  // the teacher's lock / free buttons
             if (!tr.docChanged) return true
 
             // Collect block positions currently occupied by a teacher
@@ -402,10 +430,13 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider
 
               let blocked = false
               state.doc.nodesBetween(
-                Math.max(0, from - 1),
-                Math.min(state.doc.content.size, to + 1),
+                from,
+                to,
                 (node: any, nodePos: number) => {
                   if (!node.isBlock || node.isLeaf) return true
+                  if (node.attrs?.locked) { blocked = true; return false }
+                  if (isTeacher) return true
+                  if (node.attrs?.freeBlock) return false
                   const owner = node.attrs?.lineOwner
                   if (owner && owner !== myColor) { blocked = true; return false }
                   // Block if a teacher is actively in this block right now
@@ -416,10 +447,26 @@ function makeLineOwnershipExtension(myColor: string, isTeacher = false, provider
             }
             return true
           },
-        })] : []),
+        }),
       ]
     },
   })
+}
+
+/** Teacher buttons: make the selected blocks free or locked, or (null) normal again. */
+export function markSelectedBlocks({ state, view }: TiptapEditor, mark: 'freeBlock' | 'locked' | null) {
+  const { from, to } = state.selection
+  const tr = state.tr.setMeta('blockControl', true)
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (!('locked' in node.attrs)) return true  // e.g. a list or table: mark what is inside
+    tr.setNodeMarkup(pos, undefined, {
+      ...node.attrs,
+      freeBlock: mark === 'freeBlock' || null,
+      locked: mark === 'locked' || null,
+    })
+    return false
+  })
+  view.dispatch(tr)
 }
 
 // Stamps lineOwner onto every block node in a paste slice so ownership
@@ -450,7 +497,7 @@ export interface EditorHandle {
   getMarkdown(): string
 }
 
-const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, participant, initialYdocState, onKicked }: Props, ref) {
+const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, participant, initialYdocState, mode, readOnly = false, onKicked, onModeChange }: Props, ref) {
   const ydoc = useMemo(() => {
     const doc = new Y.Doc()
     if (initialYdocState)
@@ -460,7 +507,9 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
 
   const provider = useMemo(() => new WebsocketProvider(
     WS_BASE, roomCode, ydoc,
-    { params: { token: participant.session_token } }
+    // Connected by the effect below: React may run this twice, which would leave a
+    // second connection open, and "connected" could fire before anyone listens.
+    { params: { token: participant.session_token }, connect: false }
   ), [ydoc, roomCode, participant.session_token])
 
   const [connected, setConnected] = useState(false)
@@ -497,6 +546,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
       }
     })
     provider.awareness.setLocalStateField('user', { name: participant.name, color: participant.color })
+    provider.connect()
     return () => {
       flushTimer.current && clearTimeout(flushTimer.current)
       flush()
@@ -504,12 +554,26 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
     }
   }, [provider, participant])
 
+  // The teacher announces the writing mode, students follow it.
+  useEffect(() => {
+    if (participant.is_teacher) {
+      provider.awareness.setLocalStateField('roomMode', mode)
+      return
+    }
+    const follow = () => provider.awareness.getStates().forEach((s: any) => {
+      if (s.roomMode && s.roomMode !== mode) onModeChange?.(s.roomMode)
+    })
+    provider.awareness.on('change', follow)
+    return () => provider.awareness.off('change', follow)
+  }, [provider, participant, mode, onModeChange])
+
   const extensions = useMemo(() => [
     StarterKit.configure({ history: false }),
     TextStyle, Color, Underline, Highlight,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Table.configure({ resizable: true }), TableRow, TableHeader, TableCell,
-    Image.configure({ allowBase64: true }),
+    Image.configure({ allowBase64: true }),  // documents from before file uploads contain these
+    Link.configure({ autolink: false, linkOnPaste: false }),
     Markdown.configure({ html: false, transformPastedText: true }),
     Collaboration.configure({ document: ydoc }),
     CollaborationCursor.configure({ provider, user: { name: participant.name, color: participant.color } }),
@@ -588,32 +652,22 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
         const ownerValue = participant.is_teacher ? 'teacher' : participant.color
         return stampSlice(slice, ownerValue)
       },
-      handlePaste(view, event) {
+      handlePaste(_view, event) {
         const items = Array.from(event.clipboardData?.items ?? [])
         const imageItem = items.find(i => i.type.startsWith('image/'))
         if (!imageItem) return false
         event.preventDefault()
         const file = imageItem.getAsFile()
         if (!file) return false
-        fileToBase64(file).then(src => {
-          view.dispatch(view.state.tr.replaceSelectionWith(
-            view.state.schema.nodes.image.create({ src })
-          ))
-        })
+        insertFile(file)
         return true
       },
       handleDrop(view, event) {
         const files = Array.from((event as DragEvent).dataTransfer?.files ?? [])
-        const imageFile = files.find(f => f.type.startsWith('image/'))
-        if (!imageFile) return false
+        if (files.length === 0) return false
         event.preventDefault()
-        fileToBase64(imageFile).then(src => {
-          const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })
-          view.dispatch(view.state.tr.insert(
-            pos?.pos ?? view.state.selection.anchor,
-            view.state.schema.nodes.image.create({ src })
-          ))
-        })
+        const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos
+        files.forEach(file => insertFile(file, pos))
         return true
       },
     },
@@ -631,9 +685,25 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
     },
   })
 
+  useEffect(() => { editor?.setEditable(!readOnly) }, [editor, readOnly])
+
+  // Uploads the file and puts it into the text: images as such, documents as a link.
+  async function insertFile(file: File, pos?: number) {
+    try {
+      const { url, filename, is_image } = await api.uploadFile(roomCode, participant.session_token, file)
+      if (!editor) return
+      const { from, to } = editor.state.selection
+      const at = pos === undefined ? { from, to } : Math.min(pos, editor.state.doc.content.size)
+      editor.chain().focus().insertContentAt(at, is_image
+        ? { type: 'image', attrs: { src: url, alt: filename } }
+        : { type: 'text', text: `📎 ${filename}`, marks: [{ type: 'link', attrs: { href: url } }] }
+      ).run()
+    } catch (e: any) { alert('Fehler: ' + e.message) }
+  }
+
   useImperativeHandle(ref, () => ({
     getHTML: () => editor?.getHTML() ?? '',
-    getYdocState: () => btoa(String.fromCharCode(...Y.encodeStateAsUpdate(ydoc))),
+    getYdocState: () => bytesToBase64(Y.encodeStateAsUpdate(ydoc)),
     getMarkdown: () => editor?.storage.markdown.getMarkdown() ?? '',
   }), [editor, ydoc])
 
@@ -649,7 +719,13 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
         <div style={{ padding: '4px 12px', fontSize: 12, color: connected ? '#16a34a' : '#dc2626' }}>
           {connected ? '● Connected' : '● Disconnected'}
         </div>
-        {editor && <Toolbar editor={editor} />}
+        {editor && !readOnly && (
+          <Toolbar
+            editor={editor}
+            onUploadFile={insertFile}
+            onMarkBlocks={participant.is_teacher ? mark => markSelectedBlocks(editor, mark) : undefined}
+          />
+        )}
       </div>
       <EditorContent editor={editor} />
     </div>
@@ -657,15 +733,6 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor({ roomCode, parti
 })
 
 export default Editor
-
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.onerror = reject
-    reader.readAsDataURL(file)
-  })
-}
 
 function truncate(text: string, max = 40): string {
   const clean = text.replace(/\n/g, '↵')
