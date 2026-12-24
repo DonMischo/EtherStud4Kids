@@ -34,7 +34,7 @@ A real-time collaborative document editor for classroom use. Teachers create a r
 ### Prerequisites
 
 - Docker & Docker Compose
-- (Optional) Python 3.12+ and Node 20+ for dev without Docker
+- (Optional) Python 3.12+ and Node 22.12+ for dev without Docker
 
 ### With Docker
 
