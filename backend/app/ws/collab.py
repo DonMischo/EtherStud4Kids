@@ -68,6 +68,16 @@ def _update_msg(update: bytes) -> bytes:
     return bytes([MSG_SYNC, SYNC_UPDATE]) + _enc_varbytes(update)
 
 
+def _apply_update(doc: Doc, update: bytes) -> None:
+    """pycrdt reports damaged data as a Rust panic, which `except Exception` misses."""
+    try:
+        doc.apply_update(update)
+    except BaseException as e:
+        if type(e).__name__ != "PanicException":
+            raise
+        raise ValueError(f"Invalid Yjs update: {e}") from e
+
+
 async def _broadcast(room_code: str, data: bytes, exclude: WebSocket | None = None) -> None:
     dead: set[WebSocket] = set()
     for client in list(_clients.get(room_code, set())):
@@ -141,7 +151,7 @@ async def collab_ws(ws: WebSocket, room_slug: str, token: str = Query(...)):
                 if room:
                     saved = (await db.execute(select(Document).where(Document.room_id == room.id))).scalar_one_or_none()
                     if saved and saved.ydoc_state:
-                        doc.apply_update(bytes(saved.ydoc_state))
+                        _apply_update(doc, bytes(saved.ydoc_state))
                         log.info("Seeded doc from DB for room=%s", room_code)
         except Exception as e:
             # Don't carry on with an empty document: it would later be saved
@@ -192,7 +202,7 @@ async def collab_ws(ws: WebSocket, room_slug: str, token: str = Query(...)):
 
                     elif sync_type in (SYNC_STEP2, SYNC_UPDATE):
                         if payload:
-                            doc.apply_update(payload)
+                            _apply_update(doc, payload)
                         await _broadcast(room_code, _update_msg(payload), exclude=ws)
 
                 elif msg_type == MSG_AWARENESS:
@@ -233,7 +243,7 @@ async def collab_ws(ws: WebSocket, room_slug: str, token: str = Query(...)):
                             saved = Document(room_id=room.id)
                             db.add(saved)
                         if saved.ydoc_state:  # keep what the save button stored
-                            doc.apply_update(bytes(saved.ydoc_state))
+                            _apply_update(doc, bytes(saved.ydoc_state))
                         saved.ydoc_state = bytes(doc.get_update())
                         saved.saved_at = datetime.utcnow()
                         await db.commit()

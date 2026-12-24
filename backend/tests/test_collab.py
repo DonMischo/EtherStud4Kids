@@ -108,6 +108,14 @@ async def test_unreadable_document_is_not_replaced_by_an_empty_one(room_with_stu
     assert await stored_state(room["code"]) == b"\xff\xff\xff"
 
 
+async def test_damaged_message_does_not_end_the_connection(room_with_student):
+    room, _, student = room_with_student
+    ws = FakeWebSocket(collab._update_msg(b"\xff\xff\xff"), collab._update_msg(text_update("danach")))
+    ws.hang_up()
+    await collab.collab_ws(ws, room["code"], student["session_token"])
+    assert read_text(await stored_state(room["code"])) == "danach"
+
+
 async def test_kick_reaches_the_socket_opened_by_a_reload(room_with_student):
     room, _, student = room_with_student
     first, second = FakeWebSocket(), FakeWebSocket()
